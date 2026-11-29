@@ -324,7 +324,13 @@ function cardioSemanaHTML(wi) {
   const libres = 7 - PLAN().orden.length;
   return `<div class="card"><div class="mh"><h3>🫀 Cardio de la semana</h3><b>${m} / ${meta} min</b></div>
     <div class="pbar thin"><i style="width:${Math.min(100, (m / meta) * 100)}%" class="prot"></i></div>
-    <p class="small muted">${falta ? `Te faltan ~${falta} min: suma ${falta > 40 ? '2 caminatas' : '1 caminata'} o elíptica suave de 20-30 min (zona 2) en tus ${libres} días libres.` : '¡Meta de cardio cumplida! 💪'} Cuenta la elíptica, las caminatas y los intervalos (×1,5).</p></div>`;
+    <p class="small muted">${cardioNivelTxt(m, meta, falta, libres)} Cuenta la elíptica, las caminatas y los intervalos (×1,5).</p></div>`;
+}
+
+function cardioNivelTxt(m, meta, falta, libres) {
+  const n = nivelMeta(m, meta);
+  if (!falta) return `${n.ico} ${n.txt}`;
+  return `${n.pct >= 70 ? `${n.ico} ${n.txt} ` : ''}Te faltan ~${falta} min: suma ${falta > 40 ? '2 caminatas' : '1 caminata'} o elíptica suave de 20-30 min (zona 2) en tus ${libres} días libres.`;
 }
 
 /* ---------- Duración estimada de una sesión ---------- */

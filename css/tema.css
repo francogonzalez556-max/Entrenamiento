@@ -291,3 +291,18 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 .favmini.on { color: #f5c518; }
 .fres-row { display: flex; align-items: stretch; gap: 4px; }
 .fres-row .fres-i { flex: 1; min-width: 0; }
+
+/* ---- v1.36: metas de la semana en % ---- */
+.metas-sem { display: grid; gap: 10px; margin: 10px 0; }
+.meta-f { display: grid; gap: 4px; }
+.meta-h { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; flex-wrap: wrap; }
+.meta-v { color: var(--mut); font-size: .85rem; }
+.meta-bar { position: relative; height: 12px; border-radius: 999px; background: color-mix(in srgb, var(--mut) 22%, transparent); overflow: hidden; }
+.meta-bar i { display: block; height: 100%; background: var(--mut); border-radius: 999px; }
+.meta-bar em { position: absolute; right: 0; top: 0; height: 100%; background: repeating-linear-gradient(45deg, #f5c518, #f5c518 4px, #ffde59 4px, #ffde59 8px); }
+.meta-p { color: var(--txt, #fff); }
+.meta-bar { height: 8px; }
+.meta-f.ok .meta-bar i, .meta-f.top .meta-bar i { background: #5fd97a; }
+.meta-f.cerca .meta-bar i { background: #b8e04a; }
+.meta-f.bajo .meta-bar i { background: #f0a24b; }
+.meta-f.sobre .meta-bar i { background: #f0c24b; }
