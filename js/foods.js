@@ -540,7 +540,7 @@ const gramosPorcion = (p) => {
 const ALIMENTOS = ALIMENTOS_RAW.map((a, i) => ({
   id: 'b' + i, n: a[0], p: a[1], k: a[2], pr: a[3], c: a[4], g: a[5], cat: a[6],
   gp: gramosPorcion(a[1]) || GRAMOS_EXTRA[a[0]] || null,
-  u: /ml/.test(a[1]) || a[6] === 'Bebidas' ? 'ml' : 'g',
+  u: /ml/.test(a[1]) || (a[6] === 'Bebidas' && !/\d\s*g\)/.test(a[1])) ? 'ml' : 'g', // azúcar: porción en gramos
 }));
 
 // Sinónimos para la búsqueda (sin tildes): al buscar la clave también se aceptan estas palabras

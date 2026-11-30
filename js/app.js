@@ -1137,7 +1137,8 @@ const UNID_RX = /^(?:unidad(?:es)?|u|tazas?|vasos?|platos?|porcion(?:es)?|rebana
 const NUM_RX = '(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|un cuarto|una|uno|un|medio|media|cuarto|dos|tres|cuatro|cinco|seis|doble)';
 const valNum = (t) => (NUM_TXT[t] != null ? NUM_TXT[t] : t.includes('/') ? t.split('/').reduce((a, b) => a / b) : +t.replace(',', '.'));
 function partesTexto(q) {
-  const n = normal(q).replace(/\s+/g, ' ').trim();
+  // "1,5 kilos": la coma decimal no separa alimentos
+  const n = normal(q).replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ').trim();
   if (!n) return [];
   const out = [];
   for (const sg of n.split(/\s*(?:,|;|\+|\n|\by\b|\be\b|\bmas\b)\s*/).filter(Boolean)) {
@@ -1162,6 +1163,9 @@ function cantidadDe(sg) {
     m = t.match(/\s+x?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|grs|gramos|ml|cc)?$/);
     if (m) { const v = valNum(m[1]); if (m[2]) gr = m[2] === 'kg' ? v * 1000 : v; else q = v; t = t.slice(0, m.index); }
   }
+  // "3 kilos de…", "medio kilo", "2 litros": pasa a gramos o ml
+  const km = q != null ? t.match(/^(kilos?|kilogramos?|kgs?|litros?|lts?|l)\b\s*/) : null;
+  if (km) { gr = q * 1000; q = null; t = t.slice(km[0].length); }
   let unidad = null;
   const um = q != null ? t.match(UNID_RX) : null;
   if (um) { unidad = um[0].trim().replace(/(es|s)$/, ''); t = t.slice(um[0].length); }
@@ -1541,7 +1545,7 @@ function sheetHTML() {
     body = `<input id="fsearch" type="search" placeholder="Busca o escribe todo: pan con jamón y tomate" autocomplete="off" value="${esc(sheet.q_)}">
       <details class="small muted ayuda-cant"><summary>💡 Escribe varios de una vez, con su cantidad</summary>
         <p>Separa con comas o "y", y pon la cantidad antes de cada alimento:</p>
-        <ul><li><b>2 huevos</b>, <b>1 marraqueta</b> y <b>café con leche</b> → porciones</li><li><b>150 g de arroz</b>, <b>200 ml de leche</b> → gramos o ml</li><li><b>media palta</b>, <b>1/2 taza de avena</b>, <b>un cuarto de pollo</b></li><li>También al final: <b>pan x2</b>, <b>arroz 150 g</b></li></ul>
+        <ul><li><b>2 huevos</b>, <b>1 marraqueta</b> y <b>café con leche</b> → porciones</li><li><b>150 g de arroz</b>, <b>200 ml de leche</b>, <b>3 kilos de damascos</b> → gramos o ml</li><li><b>media palta</b>, <b>1/2 taza de avena</b>, <b>un cuarto de pollo</b></li><li>También al final: <b>pan x2</b>, <b>arroz 150 g</b></li></ul>
         <p>Si no pones cantidad se usa 1 porción. Después ajustas cada una con − y +.</p></details>
       <button class="btn scanbtn" data-act="scanopen">📷 Escanear código de barras</button>
       <div id="fres" class="fres">${resultadosHTML(sheet.q_)}</div>
@@ -1590,9 +1594,32 @@ function abrirIng(food) {
   sheet.recFase = 'ing';
 }
 const prevIng = (x, u) => `${Math.round(x.k)} kcal · ${fmtN(x.pr)} g prot.${x.gr ? ` · ${fmtN(x.gr)} ${u}` : ''}`;
+// 'porc' = rinde N porciones · 'g100' = valor por 100 g (mermeladas, salsas, conservas, masas)
+function recModo(R, t = totRec(R)) {
+  if (R.modo) return R.modo;
+  return !t.sinPeso && t.gr >= 1000 ? 'g100' : 'porc'; // recetas grandes con peso: por 100 g
+}
+// peso con que se divide: el peso final si lo pesaste (se evapora agua al cocinar) o la suma de ingredientes
+function recPeso(R, t = totRec(R)) {
+  const pf = num(R.pesoFin);
+  if (pf > 0) return pf;
+  return !t.sinPeso && t.gr > 0 ? t.gr : null;
+}
+function rec100(R) {
+  const t = totRec(R), w = recPeso(R, t);
+  if (!w) return null;
+  const f = 100 / w;
+  return { k: t.k * f, pr: t.pr * f, c: t.c * f, g: t.g * f, w };
+}
 function recPrevTxt() {
   const R = sheet.rec, t = totRec(R), porc = num(R.porc) || 1, comi = num(R.comi) || 1;
   if (!R.ings.length) return 'Agrega los ingredientes';
+  if (recModo(R, t) === 'g100') {
+    const v = rec100(R);
+    if (!v) return 'Indica cuánto pesó al final para calcular los 100 g';
+    const cg = num(R.comiG) || 0;
+    return `100 g = ${Math.round(v.k)} kcal · ${fmtN(v.pr)} g prot. · ${fmtN(v.c, 0)} g carb. · ${fmtN(v.g, 0)} g grasa${cg ? ` · agregas ${fmtN(cg)} g = ${Math.round((v.k * cg) / 100)} kcal` : ''}`;
+  }
   return `1 porción = ${Math.round(t.k / porc)} kcal · agregas ${Math.round((t.k / porc) * comi)} kcal`;
 }
 function recHTML() {
@@ -1623,7 +1650,7 @@ function recHTML() {
       <button class="btn primary big" data-act="ringok">${ri.idx != null ? 'Guardar ingrediente' : 'Agregar ingrediente'}</button>
       <button class="btn ghost big" data-act="recfase" data-v="${ri.idx != null ? 'edit' : 'buscar'}">${ri.idx != null ? 'Cancelar' : 'Elegir otro'}</button></div>`;
   }
-  const t = totRec(R), meal = COMIDAS_DIA.find((m) => m[0] === sheet.m);
+  const t = totRec(R), meal = COMIDAS_DIA.find((m) => m[0] === sheet.m), md = recModo(R, t);
   const altsDe = (it, i) => {
     const fs = (it.alts || []).map((id) => todosAlimentos().find((a) => a.id === id)).filter(Boolean);
     return fs.length ? `<div class="alts"><span class="small muted">¿Era otro?</span>${fs.map((a) => `<button class="tab" data-act="recalt" data-i="${i}" data-id="${esc(a.id)}">${esc(a.n)}</button>`).join('')}</div>` : '';
@@ -1643,10 +1670,15 @@ function recHTML() {
     <div class="recings">${rows || '<p class="small muted">Agrega los ingredientes con su cantidad o peso, o escríbelos todos juntos en el buscador. Si tiene marca te la pregunto; si no la sabes, uso un valor promedio.</p>'}</div>
     <button class="btn wide" data-act="recfase" data-v="buscar">+ Agregar ingrediente</button>
     ${R.ings.length ? `<div class="rectot"><b>Total: ${Math.round(t.k)} kcal</b><span>${fmtN(t.pr)} g prot. · ${fmtN(t.c, 0)} g carb. · ${fmtN(t.g, 0)} g grasa${t.gr && !t.sinPeso ? ` · ${fmtN(t.gr)} g` : ''}</span></div>` : ''}
-    <div class="row2"><label>Rinde (porciones)<input id="rporc" type="text" inputmode="decimal" value="${fmtN(num(R.porc) || 1, 2)}"></label><label>Comiste (porciones)<input id="rcomi" type="text" inputmode="decimal" value="${fmtN(num(R.comi) || 1, 2)}"></label></div>
+    ${R.ings.length ? `<span class="lbl">¿Cómo la vas a anotar?</span><div class="seg"><button class="${md === 'porc' ? 'on' : ''}" data-act="recmodo" data-v="porc">🍽️ Por porciones</button><button class="${md === 'g100' ? 'on' : ''}" data-act="recmodo" data-v="g100">⚖️ Por 100 g</button></div>` : ''}
+    ${md === 'g100' ? `<p class="small muted">Ideal para mermeladas, salsas, conservas o masas: se guarda el valor nutritivo de 100 g y después anotas los gramos que comas.</p>
+      ${t.sinPeso ? '<p class="small warn-t">Hay ingredientes sin peso: indica cuánto pesó la preparación al final, o pásalos a gramos.</p>' : ''}
+      <div class="row2"><label>Peso final (g, opcional)<input id="rpfin" type="text" inputmode="decimal" value="${num(R.pesoFin) ? fmtN(R.pesoFin) : ''}" placeholder="${!t.sinPeso && t.gr ? fmtN(Math.round(t.gr)) : 'ej: 3500'}"></label><label>Comiste ahora (g)<input id="rcomig" type="text" inputmode="decimal" value="${num(R.comiG) ? fmtN(R.comiG) : ''}" placeholder="0 = solo guardar"></label></div>
+      <p class="small muted">${!t.sinPeso && t.gr ? `Los ingredientes suman ${fmtN(Math.round(t.gr))} g. ` : ''}Al cocinar se evapora agua (una mermelada puede perder un 20-30%): si pesas el resultado, el cálculo es más exacto.</p>`
+    : `<div class="row2"><label>Rinde (porciones)<input id="rporc" type="text" inputmode="decimal" value="${fmtN(num(R.porc) || 1, 2)}"></label><label>Comiste (porciones)<input id="rcomi" type="text" inputmode="decimal" value="${fmtN(num(R.comi) || 1, 2)}"></label></div>`}
     <p class="prev" id="rprev">${recPrevTxt()}</p>
-    <label class="chkl"><input type="checkbox" id="rguardar" ${R.guardar ? 'checked' : ''}> Guardar en Mis preparaciones para repetirla</label>
-    <button class="btn primary big" data-act="recok">${R.id ? 'Guardar y agregar' : `Agregar a ${meal[1]}`}</button>
+    ${md === 'g100' ? '<p class="small muted">Se guarda en Mis preparaciones para usarla cuando quieras.</p>' : `<label class="chkl"><input type="checkbox" id="rguardar" ${R.guardar ? 'checked' : ''}> Guardar en Mis preparaciones para repetirla</label>`}
+    <button class="btn primary big" data-act="recok">${md === 'g100' && !num(R.comiG) ? '💾 Guardar preparación' : R.id ? 'Guardar y agregar' : `Agregar a ${meal[1]}`}</button>
     <button class="btn ghost big" data-act="recsalir">Cancelar</button></div>`;
 }
 
@@ -2313,7 +2345,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.36 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.37 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -2861,7 +2893,7 @@ const actions = {
   },
   recedit() {
     const f = sheet.food;
-    Object.assign(sheet, { rec: { id: f.id, n: f.n, n0: f.n, ings0: JSON.stringify(f.rec.ings), porc: f.rec.porc || 1, comi: 1, ings: structuredClone(f.rec.ings), guardar: true }, recFase: 'edit', recIng: null, food: null, q_: '' });
+    Object.assign(sheet, { rec: { id: f.id, n: f.n, n0: f.n, ings0: JSON.stringify(f.rec.ings), porc: f.rec.porc || 1, comi: 1, ings: structuredClone(f.rec.ings), guardar: true, modo: f.rec.modo || 'porc', pesoFin: f.rec.pesoFin || 0 }, recFase: 'edit', recIng: null, food: null, q_: '' });
     renderSheet();
   },
   recfase(btn) {
@@ -2903,9 +2935,25 @@ const actions = {
     renderSheet();
   },
   recdel(btn) { sheet.rec.ings.splice(+btn.dataset.i, 1); renderSheet(); },
+  recmodo(btn) { sheet.rec.modo = btn.dataset.v; renderSheet(); },
   recok() {
     const R = sheet.rec;
     if (!R.ings.length) { toast('Agrega al menos un ingrediente'); return; }
+    if (recModo(R) === 'g100') {
+      const v = rec100(R);
+      if (!v) { toast('Indica cuánto pesó al final (o los gramos de cada ingrediente)'); return; }
+      const nombre = (R.n || '').trim() || 'Preparación casera';
+      const a = { n: nombre, p: '100 g', k: Math.round(v.k), pr: r1(v.pr), c: r1(v.c), g: r1(v.g), gp: 100, u: 'g', cat: 'Mis preparaciones', rec: { porc: 1, modo: 'g100', pesoFin: num(R.pesoFin) || 0, ings: R.ings } };
+      const i = R.id ? S.propios.findIndex((x) => x.id === R.id) : -1;
+      if (i >= 0) { a.id = R.id; S.propios[i] = a; } else { a.id = 'u' + Date.now(); S.propios.push(a); }
+      const cg = num(R.comiG) || 0;
+      if (cg > 0) (S.comidas[comidaDia] = S.comidas[comidaDia] || []).push({ id: Date.now() + '' + Math.floor(Math.random() * 1000), m: sheet.m, q: cg / 100, gr: cg, f: { id: a.id, n: a.n, p: a.p, k: a.k, pr: a.pr, c: a.c, g: a.g, gp: 100, u: 'g' } });
+      save(true);
+      Object.assign(sheet, { open: false, rec: null, recIng: null });
+      toast(cg > 0 ? `+${Math.round((a.k * cg) / 100)} kcal · ${nombre} (guardada)` : `🍳 ${nombre} guardada: ${a.k} kcal por 100 g`);
+      rerender();
+      return;
+    }
     const t = totRec(R), porc = num(R.porc) || 1, comi = num(R.comi) || 1;
     const nombre = (R.n || '').trim() || 'Preparación casera';
     const gp = !t.sinPeso && t.gr ? Math.round(t.gr / porc) : null;
@@ -3351,6 +3399,11 @@ function init() {
       }
     } else if (el.id === 'rnom' && sheet.rec) {
       sheet.rec.n = el.value;
+    } else if ((el.id === 'rpfin' || el.id === 'rcomig') && sheet.rec) {
+      sheet.rec[el.id === 'rpfin' ? 'pesoFin' : 'comiG'] = num(el.value) || 0;
+      $('#rprev').textContent = recPrevTxt();
+      const b = $('[data-act=recok]');
+      if (b) b.textContent = num(sheet.rec.comiG) ? (sheet.rec.id ? 'Guardar y agregar' : `Agregar a ${COMIDAS_DIA.find((m) => m[0] === sheet.m)[1]}`) : '💾 Guardar preparación';
     } else if ((el.id === 'rporc' || el.id === 'rcomi') && sheet.rec) {
       sheet.rec[el.id === 'rporc' ? 'porc' : 'comi'] = num(el.value) || 1;
       $('#rprev').textContent = recPrevTxt();
