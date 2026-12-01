@@ -1138,7 +1138,8 @@ const NUM_RX = '(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|un cuarto|una|uno|un|medio|media|
 const valNum = (t) => (NUM_TXT[t] != null ? NUM_TXT[t] : t.includes('/') ? t.split('/').reduce((a, b) => a / b) : +t.replace(',', '.'));
 function partesTexto(q) {
   // "1,5 kilos": la coma decimal no separa alimentos
-  const n = normal(q).replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ').trim();
+  const n = normal(q).replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ').trim()
+    .replace(/(?:\b(\d+(?:\.\d+)?)\s*|\b(?:un|una)\s+|\b)(kilos?|kg|litros?)\s+y\s+medio\b/g, (m, v, u) => `${(+(v || 1) + 0.5)} ${u}`);
   if (!n) return [];
   const out = [];
   for (const sg of n.split(/\s*(?:,|;|\+|\n|\by\b|\be\b|\bmas\b)\s*/).filter(Boolean)) {
@@ -1181,6 +1182,7 @@ const PREF_ALIM = {
   queso: 'Queso mantecoso / gauda', jamon: 'Jamón de pavo', tomate: 'Tomate', lechuga: 'Lechuga', azucar: 'Azúcar', aceite: 'Aceite (oliva o vegetal)',
   yogurt: 'Yogurt batido / normal', avena: 'Avena', platano: 'Plátano', manzana: 'Manzana', naranja: 'Naranja', atun: 'Atún al agua',
   ensalada: 'Ensalada de lechuga y tomate', lenteja: 'Lentejas guisadas', poroto: 'Porotos cocidos (blancos, tórtola)', mantequilla: 'Mantequilla / margarina',
+  harina: 'Harina de trigo (blanca)', maicena: 'Maicena (fécula de maíz)',
   agua: 'Agua / agua mineral', bebida: 'Bebida azucarada', jugo: 'Jugo natural de frutas (sin azúcar)', salmon: 'Salmón', pescado: 'Merluza / reineta al horno',
 };
 function matchAlimento(term) {
@@ -1195,7 +1197,15 @@ function matchAlimento(term) {
   if (!r) return [];
   // orden: lo que ya has comido antes, luego el nombre que empieza igual y el más simple (más corto)
   const rec = new Set(recientes().map((a) => a.n)), pref = PREF_ALIM[sg] || PREF_ALIM[limpio];
-  const pun = (a) => (rec.has(a.n) ? 200 : 0) + (pref && a.n === pref ? 100 : 0) + (normal(a.n).startsWith(sg) ? 50 : 0) - a.n.length;
+  const pals = [...new Set([...limpio.split(' '), ...sg.split(' ')])].filter((w) => w.length >= 3);
+  const pun = (a) => {
+    const n = normal(a.n), base = n.split(/\s*[(/·,]/)[0].trim(), ws = n.split(/[^a-z0-9ñ]+/);
+    let p = (rec.has(a.n) ? 200 : 0) + (pref && a.n === pref ? 100 : 0) + (n.startsWith(sg) ? 50 : 0) - a.n.length;
+    if (base === limpio || base === sg || sing(base) === sg) p += 400; // "azucar" → "Azúcar"
+    if (pals.every((w) => ws.some((x) => x === w || sing(x) === sing(w)))) p += 60; // palabra completa, no "azucarada"
+    if (pals.some((w) => new RegExp('\\bsin ' + w).test(n))) p -= 500; // "Café sin azúcar" no es azúcar
+    return p;
+  };
   return [...r].sort((a, b) => pun(b) - pun(a));
 }
 const snapFood = (food) => ({ id: food.id, n: food.n, p: food.p, k: food.k, pr: food.pr, c: food.c || 0, g: food.g || 0, gp: food.gp || null, u: food.u || 'g', cat: food.cat });
@@ -2345,7 +2355,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.37 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.38 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
