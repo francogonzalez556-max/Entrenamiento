@@ -1296,8 +1296,8 @@ function camposAlimento(dr, base) {
     <p class="small muted">⚖️ Con este dato también podrás anotarlo en gramos. Sin él, solo por porción.</p>`;
   }
   const casera = base === 'casera';
-  return `${casera ? `<label>Ingredientes principales, sin cantidades<textarea name="ingr" rows="2" placeholder="ej: zapallo italiano, carne molida, cebolla, arroz, queso">${v(dr.ingr)}</textarea></label>
-      <p class="small muted">Escribe primero el ingrediente principal. No hace falta poner sal ni condimentos.</p>
+  return `${casera ? `<label>Ingredientes (con cantidades si las sabes)<textarea name="ingr" rows="2" placeholder="ej: 3 kilos de damasco, 1,5 kilos de azúcar · o sin cantidades: zapallo italiano, carne molida, cebolla">${v(dr.ingr)}</textarea></label>
+      <p class="small muted">Con cantidades (g, kilos o unidades) el cálculo es exacto. Sin cantidades, la app estima las proporciones: escribe primero el ingrediente principal. No hace falta poner sal ni condimentos.</p>
       <button type="button" class="btn wide" data-act="faest">🧮 Calcular aporte estimado</button>
       <div class="fa-est">${faEst ? estHTML(faEst) : ''}</div>`
     : '<p class="small muted">Copia los valores de la columna <b>"por 100 g"</b> de la etiqueta.</p>'}
@@ -1313,23 +1313,42 @@ const CONDIMENTO_RX = /\b(sal|pimienta|comino|oregano|ajo|perejil|cilantro|merke
 const GRASA_RX = /\b(aceite|mantequilla|margarina|manteca)\b/;
 const AROMA_RX = /\b(cebolla|cebollin|pimenton|zanahoria|apio|puerro|tomate)\b/;
 const PESO_CAT = { 'Verduras y aderezos': 3, Ensaladas: 3, Frutas: 2, 'Carnes y huevos': 2.5, Legumbres: 2.2, 'Pan y cereales': 1.5, 'Lácteos': 1, 'Salsas y aderezos': 0.4 };
+// nombre sin la descripción: "Azúcar", "Harina de trigo (blanca)" → "harina de trigo"
+const nombreBase = (n) => normal(n).split(/\s*[(/·,]/)[0].trim();
 function estimarCasera(txt) {
   const items = [], faltan = [];
-  partesTexto(txt).forEach((t) => {
+  partesTexto(txt).forEach((t0) => {
+    const c = cantidadDe(t0), t = c.resto || t0;
     if (CONDIMENTO_RX.test(t) && !GRASA_RX.test(t)) return;
-    const todos = matchAlimento(t).filter((f) => f.gp && !f.rec);
-    const food = todos.find((f) => !['Platos preparados', 'Snacks y dulces', 'Bebidas', 'Comida rápida'].includes(f.cat)) || todos.find((f) => f.cat !== 'Comida rápida');
+    const sing = (w) => (w.length > 3 ? w.replace(/(es|s)$/, '') : w);
+    const pals = t.split(' ').filter((w) => w.length >= 3);
+    // nunca "Bebida de almendras sin azúcar" cuando escribiste "azúcar"
+    const todos = matchAlimento(t).filter((f) => f.gp && !f.rec && !pals.some((w) => new RegExp('\\bsin ' + sing(w)).test(normal(f.n))));
+    const exacto = todos.find((f) => [t, t.split(' ').map(sing).join(' ')].includes(nombreBase(f.n)) || sing(nombreBase(f.n)) === sing(t));
+    const food = exacto || todos.find((f) => !['Platos preparados', 'Snacks y dulces', 'Bebidas', 'Comida rápida'].includes(f.cat)) || todos.find((f) => f.cat !== 'Comida rápida');
     if (!food) { faltan.push(t); return; }
     const grasa = GRASA_RX.test(t);
     let w = grasa ? 0 : AROMA_RX.test(t) && items.length ? 1.2 : PESO_CAT[food.cat] ?? 1;
     if (!items.length && !grasa) w *= 1.6; // el primero es el principal
-    items.push({ t, n: food.n, per: per100(food), w, grasa });
+    // si escribiste la cantidad ("3 kilos de damasco", "200 g de queso", "3 huevos") se usa el peso real
+    const gr = c.gr != null ? c.gr : !c.sinCant && c.q && food.gp ? c.q * food.gp : null;
+    items.push({ t, n: food.n, per: per100(food), w, grasa, gr });
   });
   const nG = items.filter((x) => x.grasa).length, resto = 100 - 3 * nG, sw = items.filter((x) => !x.grasa).reduce((a, x) => a + x.w, 0) || 1;
   items.forEach((x) => { x.pct = x.grasa ? 3 : Math.round((resto * x.w) / sw); });
-  return { items, faltan };
+  const conPeso = items.some((x) => x.gr != null);
+  if (conPeso) items.forEach((x) => { if (x.gr == null) x.gr = 0; });
+  return { items, faltan, conPeso, pesoFin: 0 };
 }
 function totalEst(est) {
+  if (est.conPeso) {
+    const sg = est.items.reduce((a, x) => a + (num(x.gr) || 0), 0), w = num(est.pesoFin) || sg;
+    if (!sg || !w) return null;
+    const t = { k: 0, pr: 0, c: 0, g: 0 };
+    for (const x of est.items) for (const k of Object.keys(t)) t[k] += ((num(x.gr) || 0) / 100) * (x.per[k] || 0);
+    const f = 100 / w;
+    return { k: Math.round(t.k * f), pr: r1(t.pr * f), c: r1(t.c * f), g: r1(t.g * f) };
+  }
   const sp = est.items.reduce((a, x) => a + (num(x.pct) || 0), 0);
   if (!sp) return null;
   const t = { k: 0, pr: 0, c: 0, g: 0 };
@@ -1338,7 +1357,17 @@ function totalEst(est) {
 }
 function estHTML(est) {
   if (!est.items.length) return `<p class="small warn-t">No reconocí los ingredientes${est.faltan.length ? ` (${est.faltan.map(esc).join(', ')})` : ''}. Escríbelos separados por comas, por ejemplo: zapallo, carne molida, cebolla.</p>`;
-  return `<div class="fa-tabla"><p class="small"><b>Proporción supuesta</b> (ajústala si sabes que lleva más de algo):</p>
+  if (est.conPeso) {
+    const sg = est.items.reduce((a, x) => a + (num(x.gr) || 0), 0);
+    return `<div class="fa-tabla"><p class="small"><b>Cantidades</b> (cálculo exacto con los pesos que indicaste):</p>
+    ${est.items.map((x, i) => `<div class="fa-r"><span class="grow">${esc(x.n)}</span><input type="text" inputmode="decimal" data-fagr="${i}" value="${num(x.gr) ? fmtN(x.gr) : ''}" placeholder="0" aria-label="Gramos de ${esc(x.n)}"><span>g</span></div>`).join('')}
+    <p class="small muted" id="fasum">Suman ${fmtN(Math.round(sg))} g.</p>
+    <div class="fa-r"><span class="grow small">Peso final cocido (opcional)</span><input type="text" inputmode="decimal" data-fapfin="1" value="${num(est.pesoFin) ? fmtN(est.pesoFin) : ''}" placeholder="${fmtN(Math.round(sg))}" aria-label="Peso final en gramos"><span>g</span></div>
+    <p class="small muted">Al cocinar se evapora agua (una mermelada puede perder un 20-30%): si pesas el resultado, el valor por 100 g es más exacto.</p>
+    ${est.faltan.length ? `<p class="small warn-t">No encontré: ${est.faltan.map(esc).join(', ')}. Si es importante, escríbelo de otra forma.</p>` : ''}
+    <p class="small muted">Los valores de abajo (por 100 g) se completaron solos y puedes corregirlos.</p></div>`;
+  }
+  return `<div class="fa-tabla"><p class="small"><b>Proporción supuesta</b> (ajústala si sabes que lleva más de algo, o escribe las cantidades en los ingredientes para un cálculo exacto):</p>
     ${est.items.map((x, i) => `<div class="fa-r"><span class="grow">${esc(x.n)}</span><input type="text" inputmode="numeric" data-fapct="${i}" value="${x.pct}" aria-label="Porcentaje de ${esc(x.n)}"><span>%</span></div>`).join('')}
     ${est.faltan.length ? `<p class="small warn-t">No encontré: ${est.faltan.map(esc).join(', ')}. Si es importante, escríbelo de otra forma.</p>` : ''}
     <p class="small muted">Es una estimación con proporciones típicas de una preparación casera. Los valores de abajo (por 100 g) se completaron solos y puedes corregirlos.</p></div>`;
@@ -2355,7 +2384,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.38 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.39 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -3386,6 +3415,13 @@ function init() {
   main.addEventListener('input', (e) => {
     if (e.target.dataset.fapct != null && faEst) {
       faEst.items[+e.target.dataset.fapct].pct = num(e.target.value) || 0;
+      aplicarEst(e.target.closest('form'));
+    }
+    if ((e.target.dataset.fagr != null || e.target.dataset.fapfin != null) && faEst) {
+      if (e.target.dataset.fagr != null) faEst.items[+e.target.dataset.fagr].gr = num(e.target.value) || 0;
+      else faEst.pesoFin = num(e.target.value) || 0;
+      const sg = faEst.items.reduce((a, x) => a + (num(x.gr) || 0), 0), sm = $('#fasum');
+      if (sm) sm.textContent = `Suman ${fmtN(Math.round(sg))} g.`;
       aplicarEst(e.target.closest('form'));
     }
     const el = e.target;

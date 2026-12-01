@@ -19,6 +19,7 @@ const ALIMENTOS_RAW = [
   ['Harina de trigo (blanca)', '1 taza (120 g)', 437, 12.4, 91.6, 1.2, 'Pan y cereales'],
   ['Harina integral', '1 taza (120 g)', 408, 15.6, 86, 3, 'Pan y cereales'],
   ['Maicena (fécula de maíz)', '1 cucharada (8 g)', 30, 0, 7.3, 0, 'Pan y cereales'],
+  ['Pan rallado', '1 cucharada (10 g)', 40, 1.3, 7.2, 0.5, 'Pan y cereales'],
   ['Granola', '½ taza (50 g)', 225, 5, 32, 8.5, 'Pan y cereales'],
   ['Cereal de desayuno', '1 taza (30 g)', 115, 2, 26, 0.8, 'Pan y cereales'],
   ['Galletas de agua / soda', '5 unidades (25 g)', 110, 2.5, 18, 3, 'Pan y cereales'],
