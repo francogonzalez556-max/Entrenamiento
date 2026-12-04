@@ -191,8 +191,9 @@ function favResumenHTML() {
   if (!nf && !nc) return '<p class="small fav-tip">⭐ <b>Tip:</b> marca tus alimentos favoritos con la estrella al anotarlos, o guarda tus comidas favoritas, y armo el día con lo que te gusta.</p>';
   return `<label class="chkl small"><input type="checkbox" data-act-change="planfav" ${usaFavs() ? 'checked' : ''}> Usar mis favoritos (${nf} ${nf === 1 ? 'alimento' : 'alimentos'}, ${nc} ${nc === 1 ? 'comida' : 'comidas'})</label>`;
 }
-function plannerCardHTML() {
-  return `<button class="card row-link plan-cta" data-act="planabrir"><span>🧭</span><div class="grow"><b>¿Qué como hoy?</b><span class="small muted">Te armo un día con tus favoritos y comida chilena simple</span></div>›</button>`;
+function plannerCardHTML(d = today()) {
+  const cuando = d === today() ? 'hoy' : d === iso(addDays(parse(today()), 1)) ? 'mañana' : d > today() ? `el ${DIAS[parse(d).getDay()].toLowerCase()}` : 'ese día';
+  return `<button class="card row-link plan-cta" data-act="planabrir"><span>🧭</span><div class="grow"><b>¿Qué como ${cuando}?</b><span class="small muted">Te armo un día con tus favoritos y comida chilena simple</span></div>›</button>`;
 }
 
 Object.assign(actions, {

@@ -188,7 +188,7 @@ function xpTotal() {
     xp += Object.values(l.cardio || {}).filter((c) => c.ok).length * 15;
   }
   xp += (S.deportes || []).length * 60 + (S.caminatas || []).length * 25;
-  xp += Object.values(S.comidas || {}).filter((d) => (d || []).length >= 2).length * 20;
+  xp += Object.entries(S.comidas || {}).filter(([f, d]) => f <= today() && (d || []).length >= 2).length * 20; // lo anotado por adelantado no suma aún
   xp += (S.pesos || []).length * 5;
   return xp;
 }

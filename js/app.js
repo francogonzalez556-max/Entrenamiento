@@ -1096,6 +1096,7 @@ function medidasHTML(t) {
 
 /* ---- COMIDA (diario) ---- */
 let comidaDia = null;
+const DIAS_ADELANTE = 6; // se puede anotar por adelantado (comida preparada, viandas de la semana)
 const sheet = { open: false, m: null, food: null, q: 1, custom: false, q_: '', mode: 'u', gr: 100 };
 const normal = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const diaComidas = (d) => S.comidas[d] || [];
@@ -1791,9 +1792,13 @@ function vComida() {
   const prev7 = [];
   for (let i = 7; i >= 1; i--) { const dd = iso(addDays(parse(t), -i)); if (diaCompleto(dd)) prev7.push(totales(diaComidas(dd)).k); }
   const prom = prev7.length ? Math.round(prev7.reduce((a, b) => a + b, 0) / prev7.length) : null;
-  const nomDia = d === t ? 'Hoy' : d === iso(addDays(parse(t), -1)) ? 'Ayer' : DIAS[parse(d).getDay()];
+  const manana = iso(addDays(parse(t), 1)), futuro = d > t;
+  const nomDia = d === t ? 'Hoy' : d === iso(addDays(parse(t), -1)) ? 'Ayer' : d === manana ? 'Mañana' : DIAS[parse(d).getDay()];
+  const limite = iso(addDays(parse(t), DIAS_ADELANTE));
   return `${header('Comida')}<section class="wrap">
-    <div class="weeknav"><button class="btn ghost" data-act="cday" data-d="-1" aria-label="Día anterior">‹</button><div><b>${nomDia}</b><span class="small muted">${fmt(d)}</span></div><button class="btn ghost" data-act="cday" data-d="1" ${d >= t ? 'disabled' : ''} aria-label="Día siguiente">›</button></div>
+    <div class="weeknav"><button class="btn ghost" data-act="cday" data-d="-1" aria-label="Día anterior">‹</button><div><b>${nomDia}</b><span class="small muted">${fmt(d)}</span></div><button class="btn ghost" data-act="cday" data-d="1" ${d >= limite ? 'disabled' : ''} aria-label="Día siguiente">›</button></div>
+    ${futuro ? `<div class="hint plan-fut">📅 <b>Anotando por adelantado para ${d === manana ? 'mañana' : `el ${DIAS[parse(d).getDay()].toLowerCase()}`}.</b> Cuenta para ese día, no para hoy. Si al final no lo comes, bórralo o cambia la cantidad. <button class="link" data-act="cdayhoy">Volver a hoy</button></div>`
+      : d === t ? `<p class="small muted center fut-cta">¿Dejaste algo preparado para mañana? <button class="link small" data-act="cday" data-d="1">📅 Anotarlo en mañana</button></p>` : ''}
     ${premioHoy ? '<div class="card premio hoy"><div class="premio-i">🎉</div><div class="grow"><b>Día de premio</b><p class="small">Te lo ganaste con tu constancia. Anota si quieres, pero sin culpa: este día cuenta como bueno en tu racha.</p></div></div>' : ''}
     <div class="card accent sumc">
       ${oc ? `<div class="kc"><b>${Math.round(tot.pr)} g</b><span>de ${o.prot} g de proteína</span></div>
@@ -1811,11 +1816,11 @@ function vComida() {
     ${alertasHTML(alNut)}
     ${deporteComidaHTML(d)}
     ${!alNut.suficiente ? `<p class="small muted center">Los avisos de alimentación se activan con 5 días completos (2 o más comidas anotadas) en las últimas 2 semanas. Llevas ${alNut.completos}.</p>` : ''}
-    ${plannerCardHTML()}
+    ${plannerCardHTML(d)}
     ${copiarDiaHTML(d, items, oc)}
     ${meals}
-    ${calidadHTML(d)}
-    ${aguaHTML(d)}
+    ${futuro ? '' : calidadHTML(d)}
+    ${futuro ? '' : aguaHTML(d)}
     ${oc ? '' : `<div class="card"><h3>📊 Últimos 14 días</h3>${chartBars(labs, vals, { min: o.kcal, hl: 13, goal: o.kcal, noVal: true, label: 'calorías por día' })}
       <p class="small muted">${prom ? `Promedio de los últimos 7 días completos: <b>${prom.toLocaleString('es-CL')} kcal</b>. ` : ''}La línea punteada es tu meta (${o.kcal.toLocaleString('es-CL')} kcal).</p>
       <button class="link small" data-act="ocultarkcal">Ocultar las calorías por un tiempo</button></div>`}
@@ -2384,7 +2389,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.39 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.40 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -2802,9 +2807,11 @@ const actions = {
   },
   cday(btn) {
     const nd = iso(addDays(parse(comidaDia), +btn.dataset.d));
-    comidaDia = nd > today() ? today() : nd;
+    const lim = iso(addDays(parse(today()), DIAS_ADELANTE));
+    comidaDia = nd > lim ? lim : nd;
     rerender();
   },
+  cdayhoy() { comidaDia = today(); rerender(); },
   opensheet(btn) {
     Object.assign(sheet, { open: true, m: btn.dataset.m, food: null, q: 1, custom: false, scan: false, draft: null, editItem: null, q_: '', rec: null, recIng: null });
     abrirHistHoja();
