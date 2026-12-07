@@ -291,7 +291,8 @@ function bienestarHTML(t) {
 
 /* ---------- Racha que perdona (semanas activas) ---------- */
 function semanaActiva(w) {
-  const pl = PLAN(), meta = Math.max(1, pl.orden.length - 1); // 1 día de gracia por semana
+  const pl = PLAN(), mv = typeof metaSesVac === 'function' ? metaSesVac(dateOf(w, 1)) : null;
+  const meta = mv ? Math.max(1, mv - 1) : Math.max(1, pl.orden.length - 1); // 1 día de gracia por semana (en vacaciones, sobre la meta de vacaciones)
   const hechas = Object.values(S.logs).filter((l) => l.done && l.week === w).length;
   return hechas >= meta;
 }

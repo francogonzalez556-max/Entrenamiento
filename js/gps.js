@@ -46,7 +46,7 @@ function gpsRitmoActual() {
 function gpsHablar(txt) {
   try { navigator.vibrate?.([120, 80, 120]); } catch (e) { /* sin vibración */ }
   if (!GPS?.voz || !('speechSynthesis' in window)) return;
-  try { const u = new SpeechSynthesisUtterance(txt); u.lang = 'es-CL'; u.rate = 1; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* sin voz */ }
+  try { const u = new SpeechSynthesisUtterance(txt); u.lang = 'es-CL'; u.rate = 1; if (typeof bajarMusica === 'function') { bajarMusica(5000); u.onend = () => bajarMusica(400); } speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* sin voz */ }
 }
 const ritmoHablado = (s) => { const m = Math.floor(s / 60), ss = Math.round(s % 60); return `${m} minutos${ss ? ` ${ss} segundos` : ''}`; };
 

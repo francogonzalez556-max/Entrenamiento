@@ -75,7 +75,7 @@ function resumenSesion(lg) {
     if (ok.length) ejercicios++;
     series += ok.length;
     const ex = getEj(id);
-    if (ex && usaPeso(ex) && !esTiempo(ex)) for (const s of ok) kg += (num(s.w) || 0) * (num(s.r) || 0) * (ex.porLado ? 2 : 1);
+    if (ex && usaPeso(ex) && !esTiempo(ex)) for (const s of ok) kg += (num(s.w) || 0) * (num(s.r) || 0) * (ex.porLado || (typeof pesoTipo === 'function' && pesoTipo(ex) === 'mano') ? 2 : 1); // 2 mancuernas: se anota el peso de una
   }
   const cardio = Object.values(lg.cardio || {}).reduce((a, c) => a + (c.ok ? num(c.min) || 0 : 0), 0);
   let dur = null;

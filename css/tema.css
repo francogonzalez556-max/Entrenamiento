@@ -306,3 +306,14 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 .meta-f.cerca .meta-bar i { background: #b8e04a; }
 .meta-f.bajo .meta-bar i { background: #f0a24b; }
 .meta-f.sobre .meta-bar i { background: #f0c24b; }
+
+/* ---- v1.41: ejercicio actual en la barra de la sesión ---- */
+.sp-c.actual { box-shadow: 0 0 0 2px var(--bg, #0b0b0c), 0 0 0 4px var(--acc, #d4ff3a); transform: scale(1.08); }
+.sp-c.visto { outline: 2px dashed var(--mut); outline-offset: 2px; }
+.sp-volver { display: block; margin: 6px auto 0; background: var(--acc, #d4ff3a); color: #111; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+.peso-tipo { margin: 4px 0 0; }
+
+/* ---- v1.41: vacaciones ---- */
+.card.today.vac .tag { background: #36c5f0; color: #0b0b0c; }
+.vac-prev { border: 1px dashed var(--btnline, #444); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.vac-prev p { margin: 4px 0; }

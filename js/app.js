@@ -109,6 +109,29 @@ function rango(reps) {
   return n ? [+n[1], +n[1]] : [0, 0];
 }
 const usaPeso = (ex) => !!ex.step;
+/* ¿El peso que se anota es el de cada mano o el total? Según el equipo del ejercicio.
+   mano = 1 mancuerna de las 2 · una = la única mancuerna/kettlebell · barra = barra + discos ·
+   maq = lo que marca la máquina o polea · mix / mixuna = depende de si usas barra o mancuerna */
+function pesoTipo(ex) {
+  if (!ex || !usaPeso(ex) || ex.propio) return null;
+  const e = normal(ex.equipo || '');
+  const barra = /\bbarra\b/.test(e), dos = /\b2 mancuernas\b|\bmancuernas\b/.test(e), una = /\b1 (mancuerna|kettlebell)\b|\bkettlebell\b|\bmancuerna\b/.test(e);
+  if (/maquina|polea/.test(e) && !barra && !dos && !una) return 'maq';
+  if (barra && dos) return 'mix';
+  if (barra && una) return 'mixuna';
+  if (barra) return 'barra';
+  if (dos) return 'mano';
+  if (una) return 'una';
+  return 'mano'; // peso corporal con carga opcional: lo normal es una mancuerna en cada mano
+}
+const PESO_TXT = {
+  mano: ['kg c/u', 'Anota el peso de <b>una</b> mancuerna (cada mano). Ej.: 2 de 10 kg → anota 10.'],
+  una: ['kg', 'Anota el peso de la mancuerna o kettlebell que usas (una sola).'],
+  barra: ['kg total', 'Anota el peso <b>total</b>: barra + discos (la barra olímpica pesa 20 kg).'],
+  maq: ['kg', 'Anota el peso que marca la máquina o la polea.'],
+  mix: ['kg', 'Con mancuernas: el peso de <b>una</b> (cada mano). Con barra: el <b>total</b> (barra + discos).'],
+  mixuna: ['kg', 'Con mancuerna o kettlebell: su peso. Con barra: el <b>total</b> (barra + discos).'],
+};
 const esTiempo = (ex) => ex.tipo === 'tiempo';
 
 function pesoActual() {
@@ -216,12 +239,13 @@ function getEj(id) {
   if (!x) return { nombre: 'Ejercicio eliminado', musculos: '', equipo: '', tipo: 'fuerza', step: 0, pasos: [], errores: [], rodilla: '', yt: '', propio: true };
   return { nombre: x.nombre, musculos: 'Ejercicio propio', equipo: '', tipo: x.tiempo ? 'tiempo' : 'fuerza', step: x.peso ? 2 : 0, pasos: [], errores: [], rodilla: '', yt: x.nombre + ' técnica', propio: true };
 }
-const getRutina = (sid) => (sid && sid.startsWith('R-') ? S.rutinas.find((r) => 'R-' + r.id === sid) : null);
+const getRutina = (sid) => (sid && sid.startsWith('R-') ? S.rutinas.find((r) => 'R-' + r.id === sid)
+  : sid && sid.startsWith('V-') && typeof rutinaVac === 'function' ? rutinaVac(sid) : null); // V- = rutinas de vacaciones
 function getSes(sid) {
   const ps = S.perfil && PLAN().ses[sid];
   if (ps) return ps;
   const r = getRutina(sid);
-  return r ? { nombre: r.nombre, foco: 'Rutina personalizada', dur: '', rutina: r } : null;
+  return r ? { nombre: r.nombre, foco: r.foco || 'Rutina personalizada', dur: '', rutina: r } : null;
 }
 const nombreSes = (l) => getSes(l.sid)?.nombre || l.nombre || 'Sesión';
 
@@ -424,10 +448,27 @@ function doneEnSemana(week, sid) {
 
 /* ---------- Temporizador de descanso ---------- */
 const timer = { end: 0, iv: null };
-let audioCtx;
+let audioCtx, duckT = null;
+/* Audio sin cortar la música (iOS 17+): la sesión de audio queda en 'ambient' (se mezcla con
+   Spotify, podcasts, etc.). Solo mientras suena un aviso pasa a 'transient', que BAJA el volumen
+   de la otra app, y luego vuelve a 'ambient' para que la música recupere su volumen. */
+function audioListo() {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'transient') navigator.audioSession.type = 'ambient';
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume?.();
+  } catch (e) { /* sin audio */ }
+}
+function bajarMusica(ms = 900) {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'transient';
+    clearTimeout(duckT);
+    duckT = setTimeout(() => { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* nada */ } }, ms);
+  } catch (e) { /* sin audio */ }
+}
 function beep() {
   try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    bajarMusica(900); audioListo();
     [0, 0.25].forEach((d) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
@@ -438,7 +479,7 @@ function beep() {
   } catch (e) { /* sin audio */ }
 }
 function startTimer(sec) {
-  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch (e) { /* sin audio */ }
+  audioListo();
   timer.end = Date.now() + sec * 1000;
   timer.total = sec;
   $('#timer').classList.add('show');
@@ -704,7 +745,10 @@ function vHoy() {
   const rachasV = wi.antes ? null : rachas();
 
   let main;
-  if (wi.antes) {
+  const vac = typeof vacActiva === 'function' ? vacActiva(t) : null;
+  if (vac) {
+    main = vacMainHTML(t);
+  } else if (wi.antes) {
     main = `<div class="card accent"><h2>Tu plan empieza el ${fmt(p.inicio, true)}</h2><p>Mientras tanto: camina 20-30 min en plano y revisa la técnica de los ejercicios en <a href="#/mas">Más → Ejercicios</a>.</p></div>`;
   } else if (sid) {
     const ses = PL.ses[sid], lg = getLog(t, sid);
@@ -732,8 +776,10 @@ function vHoy() {
   }).join('');
 
   // portada: lo primero que se ve es el entrenamiento de hoy y cómo va la semana
-  const hechas = wi.antes ? 0 : ordenSemana(semana).filter((s2) => doneEnSemana(semana, s2)).length, totS = PL.orden.length || 1;
-  const stHoy = wi.antes ? 'antes' : sid ? (getLog(t, sid)?.done ? 'done' : getLog(t, sid) ? 'prog' : 'new') : 'rest';
+  let hechas = wi.antes ? 0 : ordenSemana(semana).filter((s2) => doneEnSemana(semana, s2)).length, totS = PL.orden.length || 1;
+  if (vac) { hechas = vacHechasSemana(t); totS = vac.dias || 3; } // en vacaciones el anillo mide la meta de vacaciones
+  const sidH = vac ? vacSidHoy(t) : sid;
+  const stHoy = wi.antes && !vac ? 'antes' : sidH ? (getLog(t, sidH)?.done ? 'done' : getLog(t, sidH) ? 'prog' : 'new') : 'rest';
   const frase = { antes: 'Ya casi empezamos', done: '¡Misión de hoy cumplida!', prog: 'Vas a medio camino', new: 'Hoy toca moverse', rest: 'Hoy toca recuperar' }[stHoy];
   const rc = 30, circ = 2 * Math.PI * rc, pct = Math.min(1, hechas / totS);
   const fp = frase.split(' '), fUlt = fp.pop();
@@ -750,6 +796,7 @@ function vHoy() {
   return `${hero}
   <section class="wrap">
     ${resumenHoyHTML()}
+    ${typeof vacCardHTML === 'function' && !wi.antes ? vacCardHTML(t) : ''}
     ${enfoqueActivo(p) ? `<a class="card row-link enfoque" href="#/enfoque"><span>🎯</span><div class="grow"><b>Enfoque: ${nombresEnf(enfoqueActivo(p).areas)}</b><span class="small muted">Hasta el ${fmt(enfoqueActivo(p).hasta)} · quedan ${dayDiff(t, enfoqueActivo(p).hasta) + 1} días</span></div>›</a>`
       : p.enfoques && !p.enfoques.avisado ? '<a class="card row-link nuevo" href="#/enfoque"><span>🎯</span><div class="grow"><b>Tu enfoque terminó</b><span class="small muted">Tu plan volvió a la normalidad. ¿Elegir otro?</span></div>›</a>' : ''}
     ${S.acceso?.tipo === 'invitado' && dayDiff(t, S.acceso.vence) <= 5 ? `<div class="card warnc"><b>🔑 Tu acceso vence ${dayDiff(t, S.acceso.vence) === 0 ? 'hoy' : `en ${dayDiff(t, S.acceso.vence)} días`}</b><p class="small">Exporta un respaldo y pide un link nuevo a quien te invitó para continuar.</p></div>` : ''}
@@ -804,6 +851,8 @@ function vSesion(date, sid) {
   const autoDolor = items.some((x) => x.autoDolor);
   const bandera = banderaActiva();
   ctx.items = items;
+  if (ctx.sesKey !== date + sid) { ctx.sesKey = date + sid; ctx.actual = null; ctx.visto = null; }
+  setTimeout(() => centrarChip(false), 0);
   let html = `<header class="top ses-top"><a href="#/hoy" class="back" aria-label="Volver">‹</a><h1>${esc(ses.nombre)}</h1><div class="sesprog" id="sesprog">${progresoHTML()}</div></header><section class="wrap ses">
     <p class="muted center">${fmt(date, true)} · Semana ${wi.wk} · Fase ${wi.phase}${wi.ciclo > 1 ? ` · Ciclo ${wi.ciclo}` : ''} · ≈ ${durEst} min${desc ? ' · <b>descarga</b> (menos series, mismos pesos, sin intervalos)' : ''}</p>
     ${bandera ? `<div class="card alerta alto"><b>🚩 Marcaste una señal de alerta el ${fmt(bandera.fecha)}</b><p class="small">${banderaMsg(bandera.alertas)}</p></div>` : ''}
@@ -872,7 +921,7 @@ function vSesion(date, sid) {
         const s = sets[i] || {};
         rows += `<div class="set ${s.ok ? 'ok' : ''}" data-ex="${it.id}" data-i="${i}" data-rest="${it.rest}">
           <span class="sn">${i + 1}</span>
-          ${usaPeso(ex) ? `<input type="text" inputmode="decimal" data-f="w" value="${s.w ?? ''}" placeholder="${sug.w ?? '–'}" aria-label="kg serie ${i + 1}"><span class="u">kg</span>` : ''}
+          ${usaPeso(ex) ? `<input type="text" inputmode="decimal" data-f="w" value="${s.w ?? ''}" placeholder="${sug.w ?? '–'}" aria-label="kg ${pesoTipo(ex) === 'mano' ? 'por mancuerna ' : ''}serie ${i + 1}"><span class="u">${PESO_TXT[pesoTipo(ex)]?.[0] || 'kg'}</span>` : ''}
           <input type="number" inputmode="numeric" data-f="r" value="${s.r ?? ''}" placeholder="${hi || ''}" aria-label="${esTiempo(ex) ? 'segundos' : 'reps'} serie ${i + 1}"><span class="u">${esTiempo(ex) ? 's' : 'reps'}</span>
           ${esTiempo(ex) ? `<button class="crono" data-act="crono" data-meta="${hi || 0}" aria-label="Cronómetro serie ${i + 1}">⏱</button>` : ''}
           <button class="chk ${s.ok ? 'on' : ''}" data-act="setok" aria-label="Serie ${i + 1} lista">✓</button>
@@ -882,6 +931,7 @@ function vSesion(date, sid) {
         <div class="blk-h"><div class="thumb" data-act="tech" data-id="${it.id}">${Fig.still(ANIMS[it.id], 1, musculosDe(it.id)) || '<div class="noanim">🏋️</div>'}</div>
           <div class="grow"><h3>${esc(ex.nombre)}</h3><p class="rx">${it.circ ? `${it.sets} rondas × ${it.reps}` : `${it.sets} × ${it.reps}${ex.porLado ? ' por lado' : ''} · descanso ${it.rest} s`}${it.enf ? ` <span class="tag-enf" title="Ajuste de volumen">🎯 ${it.enf === 'nuevo' ? 'extra' : it.enf}</span>` : ''}${it.extra ? ' <span class="tag-enf tag-extra">💪 extra de hoy</span>' : ''}</p>
           <div class="exlinks"><button class="link" data-act="tech" data-id="${it.id}">▶ Ver técnica</button>${it.extra ? (lg?.ex?.[it.id]?.sets || []).some((s) => s.ok) ? '' : `<button class="link danger" data-act="extraquitar" data-id="${it.id}">✕ Quitar</button>` : `<button class="link" data-act="subopen" data-id="${it.id}" data-orig="${it.orig || it.id}">↔ Cambiar</button>`}</div>
+          ${pesoTipo(ex) && !it.circ ? `<p class="small muted peso-tipo">⚖️ ${PESO_TXT[pesoTipo(ex)][1]}</p>` : ''}
           ${pesoOpcHTML(it.id)}
           ${it.autoDolor ? `<p class="small muted">🔴 En lugar de ${esc(getEj(it.orig).nombre)}, por tu molestia de ${ZONAS[it.autoDolor].toLowerCase()}.</p>`
             : it.orig ? `<p class="small muted">En lugar de ${esc(getEj(it.orig).nombre)} · <button class="link small" data-act="subundo" data-orig="${it.orig}">volver al original</button></p>` : ''}
@@ -1020,6 +1070,7 @@ function vProgreso() {
       <div><b>${Object.values(S.logs).filter((l) => l.done).length}</b><span>sesiones</span></div>
     </div>
     ${resumenProgresoHTML()}
+    ${typeof excelCardHTML === 'function' ? excelCardHTML() : ''}
     <div class="card"><h3>⚖️ Peso corporal</h3>
       <div class="stats inner">
         <div><b>${perd > 0 ? '−' : perd < 0 ? '+' : ''}${fmtN(Math.abs(perd))}</b><span>kg desde el inicio</span></div>
@@ -2109,7 +2160,11 @@ const tmRun = { seq: [], i: 0, end: 0, pausa: 0, iv: null, ultimo: -1, activo: f
 const mmss = (x) => `${Math.floor(x / 60)}:${pad(Math.max(0, Math.floor(x % 60)))}`;
 function hablar(t) {
   if (!tm.voz || !window.speechSynthesis) return;
-  try { const u = new SpeechSynthesisUtterance(t); u.lang = 'es-ES'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* sin voz */ }
+  try {
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'es-ES'; u.rate = 1.05;
+    bajarMusica(4000); u.onend = () => bajarMusica(400); // baja la música mientras habla
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) { /* sin voz */ }
 }
 function tmSecuencia() {
   const seq = [{ n: 'Prepárate', s: 10, tipo: 'prep' }];
@@ -2158,7 +2213,7 @@ function tmTick() {
 }
 function beepCorto() {
   try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    bajarMusica(500); audioListo();
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.frequency.value = 660; o.connect(g); g.connect(audioCtx.destination);
     g.gain.setValueAtTime(0.2, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
@@ -2376,7 +2431,7 @@ function vMas() {
     <a class="card row-link" href="#/perfil"><span>👤</span><div class="grow"><b>Mi perfil y objetivos</b><span class="small muted">Datos, objetivo, lugar, equipo, días y molestias</span></div>›</a>
     <div class="card"><h3>💾 Respaldo de datos</h3>
       <p class="small muted">Tus datos se guardan solo en este teléfono. Exporta un respaldo cada cierto tiempo (por ejemplo a Google Drive o WhatsApp). El respaldo y el resumen contienen datos de salud: guárdalos en un lugar privado.</p>
-      <div class="btns"><button class="btn" data-act="export">Exportar respaldo</button><label class="btn">Importar<input type="file" accept="application/json,.json" id="fimport" hidden></label><button class="btn" data-act="share">Compartir resumen</button></div>
+      <div class="btns"><button class="btn" data-act="export">Exportar respaldo</button><label class="btn">Importar<input type="file" accept="application/json,.json" id="fimport" hidden></label><button class="btn" data-act="share">Compartir resumen</button><button class="btn" data-act="excel">📊 Excel</button></div>
     </div>
     <div class="card"><h3>📲 Instalar en el celular</h3>
       ${window._installEvt ? '<button class="btn primary" data-act="install">Instalar app</button>' : ''}
@@ -2389,7 +2444,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.40 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.41 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -2537,19 +2592,58 @@ function estadoItems() {
 function progresoHTML() {
   const st = estadoItems();
   if (!st.length) return '';
+  const sig0 = st.find((x) => x.estado !== 'ok');
+  const act = ctx.actual != null && st.some((x) => x.idx === ctx.actual && x.estado !== 'ok') ? ctx.actual : sig0?.idx;
   const ex = st.filter((x) => x.k === 'ex');
   const listos = st.filter((x) => x.estado === 'ok').length;
   const series = ex.reduce((a, x) => a + x.hechas, 0), totalS = ex.reduce((a, x) => a + x.total, 0);
   const sig = st.find((x) => x.estado !== 'ok');
   return `<div class="sp-l"><b>${listos} de ${st.length}</b> listos · ${series}/${totalS} series</div>
     <div class="sp-bar"><i style="width:${(listos / st.length) * 100}%"></i></div>
-    <div class="sp-chips">${st.map((x, n) => `<button class="sp-c ${x.estado}" data-act="irblk" data-i="${x.idx}" aria-label="${esc(x.nombre)}: ${x.estado === 'ok' ? 'listo' : x.estado === 'parcial' ? `${x.hechas} de ${x.total} series` : 'pendiente'}">${x.estado === 'ok' ? '✓' : n + 1}</button>`).join('')}</div>
+    <div class="sp-chips">${st.map((x, n) => `<button class="sp-c ${x.estado}${x.idx === act ? ' actual' : ''}${x.idx === ctx.visto && x.idx !== act ? ' visto' : ''}" data-i="${x.idx}" data-act="irblk" data-i="${x.idx}" aria-label="${esc(x.nombre)}: ${x.estado === 'ok' ? 'listo' : x.estado === 'parcial' ? `${x.hechas} de ${x.total} series` : 'pendiente'}">${x.estado === 'ok' ? '✓' : n + 1}</button>`).join('')}</div>
     <div class="sp-sig">${sig ? `${sig.estado === 'parcial' ? '⚠️ A medias' : 'Siguiente'}: <button class="link" data-act="irblk" data-i="${sig.idx}">${esc(sig.nombre)}${sig.estado === 'parcial' ? ` (${sig.hechas}/${sig.total})` : ''}</button>` : '🎉 ¡Todo listo! Cierra la sesión abajo.'}</div>`;
 }
 function refreshProg() {
   const el = $('#sesprog');
   if (el) el.innerHTML = progresoHTML();
+  centrarChip();
 }
+// la fila de números se desplaza sola para mostrar el ejercicio que estás haciendo (o el que estás mirando)
+function centrarChip(suave = true) {
+  const strip = $('.sp-chips');
+  const c = strip && (strip.querySelector('.sp-c.visto') || strip.querySelector('.sp-c.actual'));
+  if (!c) return;
+  const x = c.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + c.offsetWidth / 2;
+  strip.scrollTo({ left: Math.max(0, x), behavior: suave ? 'smooth' : 'auto' });
+}
+function actualDe(el) { const b = el?.closest?.('[data-blk]'); if (b) ctx.actual = +b.dataset.blk; }
+// al recorrer la sesión, marca qué ejercicio estás mirando y ofrece volver al actual
+let vistoRaf = 0;
+function seguirVista() {
+  if (!location.hash.startsWith('#/sesion') || vistoRaf) return;
+  vistoRaf = requestAnimationFrame(() => {
+    vistoRaf = 0;
+    // el ejercicio que estás mirando: el último cuyo borde superior pasó la mitad de la pantalla
+    const medio = Math.max(($('.ses-top')?.offsetHeight || 0) + 40, window.innerHeight * 0.45);
+    let v = null;
+    for (const b of document.querySelectorAll('[data-blk]')) { if (b.getBoundingClientRect().top < medio) v = +b.dataset.blk; else break; }
+    const strip = $('.sp-chips');
+    if (!strip) return;
+    const act = strip.querySelector('.sp-c.actual');
+    const actI = act ? +act.dataset.i : null;
+    const nuevo = v === actI ? null : v;
+    if (nuevo === ctx.visto) return;
+    ctx.visto = nuevo;
+    strip.querySelectorAll('.sp-c').forEach((c) => c.classList.toggle('visto', ctx.visto != null && +c.dataset.i === ctx.visto));
+    let vol = $('#spvolver');
+    if (ctx.visto != null && actI != null) {
+      if (!vol) { vol = document.createElement('button'); vol.id = 'spvolver'; vol.className = 'sp-volver'; vol.dataset.act = 'irblk'; $('#sesprog')?.appendChild(vol); }
+      vol.dataset.i = actI; vol.textContent = `↩ Volver al ejercicio ${[...strip.children].indexOf(act) + 1}`;
+    } else vol?.remove();
+    centrarChip();
+  });
+}
+window.addEventListener('scroll', seguirVista, { passive: true });
 function irABloque(i) {
   const el = document.querySelector(`[data-blk="${i}"]`);
   if (!el) return;
@@ -2624,7 +2718,8 @@ const actions = {
       return;
     }
     cronoStop(true); // si había otro corriendo, lo guarda
-    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch (e) { /* sin audio */ }
+    actualDe(row);
+    audioListo();
     stopTimer();
     Object.assign(crono, { row, btn, t0: 0, meta: +btn.dataset.meta || 0, aviso: false, cuenta: Date.now() + 3000 });
     row.classList.remove('meta');
@@ -2636,6 +2731,7 @@ const actions = {
   },
   setok(btn) {
     const { row, id, s } = setData(btn);
+    actualDe(row);
     if (crono.row === row) cronoStop(true);
     s.ok = !s.ok;
     if (s.ok) {
@@ -3189,7 +3285,7 @@ const actions = {
   },
   tmmodo(btn) { if (tmRun.activo) tmParar(); tm.modo = btn.dataset.m; rerender(); },
   tmgo() {
-    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch (e) { /* sin audio */ }
+    audioListo();
     if (tmRun.activo) { // pausar
       tmRun.pausa = Math.max(0, tmRun.end - Date.now());
       tmParar(); $('#tmgo').textContent = '▶ Seguir';

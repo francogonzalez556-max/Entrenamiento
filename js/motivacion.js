@@ -12,6 +12,7 @@ function diaEntrenoOk(d) {
   const t = today();
   const hecho = Object.values(S.logs).some((l) => l.done && l.fecha === d) || S.caminatas.some((c) => c.fecha === d) || (S.deportes || []).some((e) => e.fecha === d);
   if (hecho) return true;
+  if (typeof enVacaciones === 'function' && enVacaciones(d)) return d === t ? null : 'descanso'; // vacaciones: no corta la racha
   const wi = weekInfo(d);
   if (wi.antes) return null;
   const tocaba = !!sidDelDia(parse(d).getDay(), wi.week);

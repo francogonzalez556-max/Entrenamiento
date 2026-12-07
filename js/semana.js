@@ -43,7 +43,7 @@ function resumenSemana(lun) {
   // metas de la semana en % (no todo o nada)
   const wiL = weekInfo(lun);
   const metas = {
-    ses: { v: logs.length, meta: PLAN().orden.length },
+    ses: { v: logs.length, meta: (typeof metaSesVac === 'function' && metaSesVac(lun)) || PLAN().orden.length },
     cardio: { v: Math.round(cardio), meta: wiL.antes ? 150 : metaCardio(wiL) },
     prot: diasCom ? { v: Math.round(prot / diasCom), meta: o.prot } : null,
     kcal: diasCom ? { v: Math.round(kcal), meta: o.kcal * diasCom, dias: diasCom } : null,
