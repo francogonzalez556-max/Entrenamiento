@@ -25,7 +25,7 @@ function diaComidaOk(d) {
   const o = objC(), t = totales(diaComidas(d));
   const mus = S.perfil.objetivo === 'musculo';
   const [lo, hi, pmin] = mus ? [0.9, 1.15, 0.9] : [0.8, 1.1, 0.8];
-  const ok = t.k >= o.kcal * lo && t.k <= o.kcal * hi && t.pr >= o.prot * pmin;
+  const ok = t.k >= o.kcal * lo && t.k <= o.kcal * hi && t.pr >= Math.min(o.protMin, o.prot * pmin); // basta con llegar al mínimo de proteína
   return ok ? true : d === today() ? null : false;
 }
 

@@ -173,10 +173,10 @@ function hojasExcel() {
 
   // --- Semanas
   const lunes = [...new Set([...L.map((l) => lunesDe(l.fecha)), ...Object.keys(S.comidas || {}).filter((f) => f <= t).map(lunesDe), ...(S.caminatas || []).map((c) => lunesDe(c.fecha))])].sort();
-  const sem = [['Semana (lunes)', 'Sesiones', 'Meta sesiones', 'Series', 'Kg levantados', 'Cardio (min)', 'Meta cardio (min)', 'Proteína prom. (g/día)', 'Meta proteína (g)']];
+  const sem = [['Semana (lunes)', 'Sesiones', 'Meta sesiones', 'Series', 'Kg levantados', 'Cardio (min)', 'Meta cardio (min)', 'Proteína prom. (g/día)', 'Mínimo proteína (g)', 'Óptimo proteína (g)']];
   for (const lun of lunes) {
     const R = resumenSemana(lun), M = R.metas || {};
-    sem.push([{ f: lun }, R.ses, M.ses?.meta ?? null, R.series, R.kg || null, R.cardio, M.cardio?.meta ?? null, M.prot?.v ?? null, M.prot ? o.prot : null]);
+    sem.push([{ f: lun }, R.ses, M.ses?.meta ?? null, R.series, R.kg || null, R.cardio, M.cardio?.meta ?? null, M.prot?.v ?? null, M.prot ? o.protMin : null, M.prot ? o.prot : null]);
   }
 
   // --- Cardio
@@ -188,10 +188,10 @@ function hojasExcel() {
 
   // --- Alimentación (solo días ya vividos)
   const dias = Object.keys(S.comidas || {}).filter((f) => f <= t && diaComidas(f).length).sort();
-  const ali = [verK ? ['Fecha', 'Calorías (kcal)', 'Meta kcal', 'Proteína (g)', 'Meta proteína (g)', 'Carbohidratos (g)', 'Grasas (g)', 'Agua (vasos)', 'Día completo'] : ['Fecha', 'Proteína (g)', 'Meta proteína (g)', 'Agua (vasos)', 'Día completo']];
+  const ali = [verK ? ['Fecha', 'Calorías (kcal)', 'Meta kcal', 'Proteína (g)', 'Mínimo proteína (g)', 'Óptimo proteína (g)', 'Carbohidratos (g)', 'Grasas (g)', 'Agua (vasos)', 'Día completo'] : ['Fecha', 'Proteína (g)', 'Mínimo proteína (g)', 'Óptimo proteína (g)', 'Agua (vasos)', 'Día completo']];
   for (const f of dias) {
     const x = totales(diaComidas(f)), agua = (S.agua || {})[f] || null, comp = diaCompleto(f) ? 'Sí' : 'No';
-    ali.push(verK ? [{ f }, Math.round(x.k), o.kcal, Math.round(x.pr), o.prot, Math.round(x.c), Math.round(x.g), agua, comp] : [{ f }, Math.round(x.pr), o.prot, agua, comp]);
+    ali.push(verK ? [{ f }, Math.round(x.k), o.kcal, Math.round(x.pr), o.protMin, o.prot, Math.round(x.c), Math.round(x.g), agua, comp] : [{ f }, Math.round(x.pr), o.protMin, o.prot, agua, comp]);
   }
 
   // --- Peso corporal
@@ -223,7 +223,7 @@ function hojasExcel() {
   hojas.push({ nombre: 'Resumen', filas: res, anchos: [34, 40] });
 
   const hastaS = sem.length;
-  hojas.push({ nombre: 'Semanas', filas: sem, encabezado: 0, anchos: [15, 10, 13, 9, 13, 12, 16, 20, 17],
+  hojas.push({ nombre: 'Semanas', filas: sem, encabezado: 0, anchos: [15, 10, 13, 9, 13, 12, 16, 20, 17, 17],
     graficos: sem.length > 1 ? [
       { tipo: 'col', titulo: 'Sesiones por semana', cat: 0, catFecha: true, series: [1, 2], desde: 2, hasta: hastaS, ancla: [10, 1] },
       { tipo: 'col', titulo: 'Minutos de cardio por semana', cat: 0, catFecha: true, series: [5, 6], desde: 2, hasta: hastaS, ancla: [10, 20] },
@@ -235,9 +235,9 @@ function hojasExcel() {
   hojas.push({ nombre: 'Series', filas: ser, encabezado: 0, anchos: [12, 22, 34, 7, 10, 28, 14, 26] });
   if (verPeso && pes.length > 1) hojas.push({ nombre: 'Peso corporal', filas: pes, encabezado: 0, anchos: [12, 11, 13],
     graficos: pes.length > 2 ? [{ tipo: 'line', titulo: 'Peso corporal (kg)', cat: 0, catFecha: true, series: [1], desde: 2, hasta: pes.length, ancla: [4, 1] }] : [] });
-  if (ali.length > 1) hojas.push({ nombre: 'Alimentación', filas: ali, encabezado: 0, anchos: verK ? [12, 14, 11, 13, 17, 17, 11, 12, 12] : [12, 13, 17, 12, 12],
-    graficos: ali.length > 2 ? [{ tipo: 'line', titulo: 'Proteína diaria (g) vs. meta', cat: 0, catFecha: true, series: verK ? [3, 4] : [1, 2], desde: 2, hasta: ali.length, ancla: [verK ? 10 : 6, 1] },
-      ...(verK ? [{ tipo: 'line', titulo: 'Calorías diarias vs. meta', cat: 0, catFecha: true, series: [1, 2], desde: 2, hasta: ali.length, ancla: [10, 20] }] : [])] : [] });
+  if (ali.length > 1) hojas.push({ nombre: 'Alimentación', filas: ali, encabezado: 0, anchos: verK ? [12, 14, 11, 13, 17, 17, 17, 11, 12, 12] : [12, 13, 17, 17, 12, 12],
+    graficos: ali.length > 2 ? [{ tipo: 'line', titulo: 'Proteína diaria (g): mínimo y óptimo', cat: 0, catFecha: true, series: verK ? [3, 4, 5] : [1, 2, 3], desde: 2, hasta: ali.length, ancla: [verK ? 11 : 7, 1] },
+      ...(verK ? [{ tipo: 'line', titulo: 'Calorías diarias vs. meta', cat: 0, catFecha: true, series: [1, 2], desde: 2, hasta: ali.length, ancla: [11, 20] }] : [])] : [] });
   if (car.length > 1) hojas.push({ nombre: 'Cardio', filas: car, encabezado: 0, anchos: [12, 24, 10, 8, 12, 8, 10] });
   return hojas;
 }

@@ -38,14 +38,14 @@ function resumenSemana(lun) {
     diasCom++;
     const t = totales(diaComidas(d));
     kcal += t.k; prot += t.pr;
-    if (t.pr >= o.prot * 0.9) diasProt++;
+    if (t.pr >= o.protMin) diasProt++;
   }
   // metas de la semana en % (no todo o nada)
   const wiL = weekInfo(lun);
   const metas = {
     ses: { v: logs.length, meta: (typeof metaSesVac === 'function' && metaSesVac(lun)) || PLAN().orden.length },
     cardio: { v: Math.round(cardio), meta: wiL.antes ? 150 : metaCardio(wiL) },
-    prot: diasCom ? { v: Math.round(prot / diasCom), meta: o.prot } : null,
+    prot: diasCom ? { v: Math.round(prot / diasCom), meta: o.prot, min: o.protMin } : null,
     kcal: diasCom ? { v: Math.round(kcal), meta: o.kcal * diasCom, dias: diasCom } : null,
     agua: diasAgua ? { v: r1(agua / diasAgua), meta: Math.round(o.agua / 0.25), dias: diasAgua } : null,
   };
@@ -67,8 +67,16 @@ const mostrarPeso = () => S.perfil.edad >= 18 && !riesgoAlim();
    'min'  = más es mejor (sesiones, cardio, proteína, agua): pasarse también se celebra.
    'kcal' = la meta es un rango: cerca (±10-15%) se felicita; muy por debajo NO se
             premia (comer muy poco frena la energía y el músculo), solo se avisa con cariño. */
-function nivelMeta(v, meta, tipo = 'min') {
+function nivelMeta(v, meta, tipo = 'min', min = null) {
   const pct = meta ? Math.round((v / meta) * 100) : 0;
+  if (tipo === 'rango' && min) {
+    const pm = Math.round((v / min) * 100), etq = v >= meta ? `${pct}% del óptimo` : v >= min ? `${pct}% del óptimo` : `${pm}% del mínimo`;
+    if (v >= meta) return { pct, cls: v >= meta * 1.15 ? 'top' : 'ok', ico: '🌟', txt: '¡Llegaste al óptimo! Excelente para tu músculo.', etq };
+    if (v >= min) return { pct, cls: 'ok', ico: '✅', txt: `¡Mínimo cumplido! Vas bien; el óptimo está a ${Math.round(meta - v)} g/día.`, etq };
+    if (pm >= 90) return { pct, cls: 'cerca', ico: '💪', txt: `¡Casi! Te faltan ${Math.round(min - v)} g/día para el mínimo.`, etq };
+    if (pm >= 70) return { pct, cls: 'cerca', ico: '👍', txt: `Vas bien: ${pm}% del mínimo. Suma una porción de proteína al día.`, etq };
+    return { pct, cls: 'bajo', ico: '🌱', txt: `${pm}% del mínimo. Una porción extra (huevos, yogur, atún) hace la diferencia.`, etq };
+  }
   if (tipo === 'kcal') {
     const mus = S.perfil?.objetivo === 'musculo';
     const [lo, hi] = mus ? [95, 112] : [90, 110];
@@ -88,10 +96,10 @@ function nivelMeta(v, meta, tipo = 'min') {
   return { pct, cls: 'bajo', ico: '⏳', txt: 'Aún sin registros.' };
 }
 const nfm = (n) => Math.round(n).toLocaleString('es-CL');
-function filaMeta(ico, nom, valTxt, n) {
+function filaMeta(ico, nom, valTxt, n, minPct = null) {
   const w = Math.min(100, n.pct), extra = n.pct > 100 ? Math.min(100, n.pct - 100) : 0;
-  return `<div class="meta-f ${n.cls}"><div class="meta-h"><span>${ico} <b>${nom}</b></span><span class="meta-v">${valTxt} · <b class="meta-p">${n.pct}%</b></span></div>
-    <div class="meta-bar"><i style="width:${w}%"></i>${extra ? `<em style="width:${extra}%"></em>` : ''}</div>
+  return `<div class="meta-f ${n.cls}"><div class="meta-h"><span>${ico} <b>${nom}</b></span><span class="meta-v">${valTxt} · <b class="meta-p">${n.etq || `${n.pct}%`}</b></span></div>
+    <div class="meta-bar${minPct ? ' pmin' : ''}"${minPct ? ` style="--min:${minPct}%"` : ''}><i style="width:${w}%"></i>${extra ? `<em style="width:${extra}%"></em>` : ''}</div>
     <span class="small">${n.ico} ${n.txt}</span></div>`;
 }
 // calorías solo para adultos sin avisos de alimentación y sin el modo "ocultar calorías"
@@ -102,7 +110,9 @@ function metasSemanaHTML(R) {
   const f = [];
   if (M.ses.meta) f.push(filaMeta('🏋️', 'Sesiones', `${M.ses.v} de ${M.ses.meta}`, nivelMeta(M.ses.v, M.ses.meta)));
   f.push(filaMeta('🫀', 'Cardio', `${M.cardio.v} de ${M.cardio.meta} min`, nivelMeta(M.cardio.v, M.cardio.meta)));
-  if (M.prot) f.push(filaMeta('🥩', 'Proteína', `${M.prot.v} g/día de ${M.prot.meta} g`, nivelMeta(M.prot.v, M.prot.meta)));
+  if (M.prot) f.push(M.prot.min
+    ? filaMeta('🥩', 'Proteína', `${M.prot.v} g/día · mínimo ${M.prot.min} · óptimo ${M.prot.meta} g`, nivelMeta(M.prot.v, M.prot.meta, 'rango', M.prot.min), (M.prot.min / M.prot.meta) * 100)
+    : filaMeta('🥩', 'Proteína', `${M.prot.v} g/día de ${M.prot.meta} g`, nivelMeta(M.prot.v, M.prot.meta)));
   if (M.kcal && verKcal()) f.push(filaMeta('🔥', 'Calorías', `${nfm(M.kcal.v)} de ${nfm(M.kcal.meta)} kcal <span class="muted">(${M.kcal.dias} ${M.kcal.dias === 1 ? 'día anotado' : 'días anotados'})</span>`, nivelMeta(M.kcal.v, M.kcal.meta, 'kcal')));
   if (M.agua) f.push(filaMeta('💧', 'Agua', `${fmtN(M.agua.v)} de ${M.agua.meta} vasos/día`, nivelMeta(M.agua.v, M.agua.meta)));
   return `<div class="metas-sem"><p class="small muted">Tus metas de la semana: cuenta lo cerca que estuviste, no solo si llegaste.</p>${f.join('')}</div>`;
@@ -111,7 +121,7 @@ function metasSemanaHTML(R) {
 function fraseSemana(R) {
   if (R.ses >= R.metaSes && R.metaSes) return '¡Semana completa! Cumpliste todas tus sesiones.';
   if (R.prs) return `Sumaste ${R.prs} ${R.prs === 1 ? 'récord' : 'récords'}: te estás poniendo más fuerte.`;
-  const cerca = R.metas ? ['ses', 'cardio', 'prot'].map((k) => R.metas[k]).filter((m) => m && m.meta).map((m) => m.v / m.meta) : [];
+  const cerca = R.metas ? ['ses', 'cardio', 'prot'].map((k) => R.metas[k]).filter((m) => m && m.meta).map((m) => m.v / (m.min || m.meta)) : [];
   if (cerca.length >= 2 && cerca.every((x) => x >= 0.85)) return '¡Gran semana! Estuviste en o muy cerca de todas tus metas.';
   if (R.ses) return `${R.ses} ${R.ses === 1 ? 'sesión' : 'sesiones'} hechas. Cada una cuenta.`;
   if (R.cardio) return 'Te mantuviste en movimiento. Esta semana vamos por la fuerza también.';

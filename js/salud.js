@@ -110,10 +110,10 @@ function alertasNutricion(fin = today()) {
     }
   }
   // proteína baja la mayoría de los días
-  const nProtBaja = comp.filter((x) => x.pr < o.prot * 0.7).length;
+  const nProtBaja = comp.filter((x) => x.pr < o.protMin * 0.85).length;
   if (nProtBaja > comp.length / 2) {
     add('proteina_baja', 'medio', 'Te falta proteína la mayoría de los días',
-      `Promedias ~${out.protProm} g de los ${o.prot} g de tu meta. La proteína protege tu músculo y te deja con menos hambre.`,
+      `Promedias ~${out.protProm} g y tu mínimo es ${o.protMin} g (óptimo ${o.prot} g). La proteína protege tu músculo y te deja con menos hambre.`,
       'Suma 25-40 g en desayuno y once: 2 huevos + quesillo, yogur protein, atún o pollo en el pan.');
   }
   // alcohol > 10% de las kcal de la semana
@@ -188,7 +188,7 @@ function consejosComida(o) {
   const minimo = o.menor ? null : S.perfil.sexo === 'F' ? 1400 : 1800;
   const lst = [
     ['Método del plato', 'En almuerzo: ½ plato de verduras, ¼ proteína (pollo, pescado, carne magra, huevo, legumbres) y ¼ carbohidrato (arroz, papa, fideos, pan).'],
-    ['Proteína en cada comida', `Reparte tu meta (${o.prot} g) en 3-4 comidas de ${o.menor ? '15-30' : '25-40'} g: desayuno, almuerzo, once y, si hace falta, una colación. Te ayuda a no perder músculo y a tener menos hambre.`],
+    ['Proteína en cada comida', `Reparte tu proteína (mínimo ${o.protMin} g, óptimo ${o.prot} g) en 3-4 comidas de ${o.menor ? '15-30' : '25-40'} g: desayuno, almuerzo, once y, si hace falta, una colación. Te ayuda a no perder músculo y a tener menos hambre.`],
     ['Frutas, verduras, legumbres y pescado', '5 porciones de frutas y verduras al día, legumbres 2 veces por semana y pescado 2 veces por semana (Guías Alimentarias de Chile).'],
     ['Agua', `Apunta a ~${fmtN(o.agua)} L al día (unos ${vasosMeta(o)} vasos), más con calor o entrenamiento.`],
     ['Bebidas y alcohol', 'Las bebidas azucaradas suman calorías sin saciar: prefiere agua, té, café o versiones zero. El alcohol aporta 7 kcal por gramo y empeora el sueño: si tomas, que sea poco y no todos los días.'],

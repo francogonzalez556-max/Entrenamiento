@@ -164,10 +164,14 @@ function objetivos(p = S.perfil, kg = pesoActual()) {
   // peso de referencia para proteína: la meta al bajar, o un peso razonable si hay sobrepeso
   const ref = p.objetivo === 'bajar' && meta ? meta : Math.min(kg, 27.5 * m2);
   const pf = menor ? 1.3 : { musculo: 2.0, bajar: 1.8 }[p.objetivo] || 1.6;
-  const prot = Math.round((ref * pf) / 5) * 5;
+  const prot = Math.round((ref * pf) / 5) * 5; // óptimo
+  // mínimo que ya protege el músculo (con entrenamiento de fuerza): 1,4 g/kg al bajar o ganar músculo,
+  // 1,2 g/kg en el resto; menores 1,0 g/kg. Entre el mínimo y el óptimo vas bien.
+  const pmin = menor ? 1.0 : ['bajar', 'musculo'].includes(p.objetivo) ? 1.4 : 1.2;
+  const protMin = Math.min(prot - 5, Math.round((ref * pmin) / 5) * 5);
   const grasa = Math.round(Math.max(ref * 0.7, (kcal * 0.25) / 9) / 5) * 5;
   const carb = Math.max(0, Math.round((kcal - prot * 4 - grasa * 9) / 4 / 5) * 5);
-  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee / 10) * 10, tdeeForm: Math.round(tdeeForm / 10) * 10, metF, real, kcal, prot, grasa, carb, agua: Math.min(3.5, r1(kg * 0.03)), adj, menor, embarazo, bajoPeso, imc };
+  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee / 10) * 10, tdeeForm: Math.round(tdeeForm / 10) * 10, metF, real, kcal, prot, protMin, grasa, carb, agua: Math.min(3.5, r1(kg * 0.03)), adj, menor, embarazo, bajoPeso, imc };
 }
 /* Gasto real = lo que comiste en promedio − lo que cambió tu peso (7.700 kcal ≈ 1 kg).
    Requiere ≥14 días entre pesajes (últimas 5 semanas) y comida anotada en ≥80% de esos días. */
@@ -703,7 +707,7 @@ function vWizard(first) {
     body = `<h2>Tu plan está listo</h2>
       <div class="card accent"><div class="tag">${obj[1]} ${obj[2]}</div><h3>${pl.orden.length} días · ${tp.dur} min</h3>
         <p class="small">${tp.lugar === 'gimnasio' ? 'En el gimnasio' : 'En casa'} · cardio en ${pl.cardio.label.toLowerCase()}</p>
-        <div class="macros macros3"><div><b>${o.kcal.toLocaleString('es-CL')}</b><span>kcal/día</span></div><div><b>${o.prot} g</b><span>proteína</span></div><div><b>${o.agua} L</b><span>agua</span></div></div></div>
+        <div class="macros macros3"><div><b>${o.kcal.toLocaleString('es-CL')}</b><span>kcal/día</span></div><div><b>${o.protMin}–${o.prot} g</b><span>proteína</span></div><div><b>${o.agua} L</b><span>agua</span></div></div></div>
       <div class="card pweek">${pl.orden.map((sid) => {
         const se = pl.ses[sid], n = se.bloques.reduce((a, b) => a + (b.tipo === 'ej' ? 1 : b.tipo === 'circuito' ? b.ejercicios.filter((e) => e.fases.includes(1)).length : 0), 0);
         return `<div class="pday"><div class="pd"><b>${DIAS[se.dow].slice(0, 3)}</b></div><div class="grow"><b>${se.nombre}</b><span class="small muted">${se.foco} · ${n} ejercicios</span></div></div>`;
@@ -1814,6 +1818,13 @@ function renderSheet() {
   if (sheet.open && sheet.scan) startScanner();
 }
 
+// proteína del día frente al rango mínimo–óptimo (llegar al mínimo ya cuenta)
+function protTxt(pr, o) {
+  const g = Math.round(pr);
+  if (g >= o.prot) return `🌟 Proteína: <b>${g} g</b> · ¡llegaste al óptimo (${o.prot} g)!`;
+  if (g >= o.protMin) return `✅ Proteína: <b>${g} g</b> · mínimo cumplido (${o.protMin} g). Óptimo: ${o.prot} g, te faltan ${o.prot - g} g`;
+  return `Proteína: <b>${g} g</b> · te faltan ${o.protMin - g} g para el mínimo (${o.protMin} g) · óptimo ${o.prot} g`;
+}
 function vComida() {
   const t = today();
   if (!comidaDia) comidaDia = t;
@@ -1852,8 +1863,9 @@ function vComida() {
       : d === t ? `<p class="small muted center fut-cta">¿Dejaste algo preparado para mañana? <button class="link small" data-act="cday" data-d="1">📅 Anotarlo en mañana</button></p>` : ''}
     ${premioHoy ? '<div class="card premio hoy"><div class="premio-i">🎉</div><div class="grow"><b>Día de premio</b><p class="small">Te lo ganaste con tu constancia. Anota si quieres, pero sin culpa: este día cuenta como bueno en tu racha.</p></div></div>' : ''}
     <div class="card accent sumc">
-      ${oc ? `<div class="kc"><b>${Math.round(tot.pr)} g</b><span>de ${o.prot} g de proteína</span></div>
-      <div class="pbar"><i style="width:${pctP}%" class="prot"></i></div>
+      ${oc ? `<div class="kc"><b>${Math.round(tot.pr)} g</b><span>de proteína · mínimo ${o.protMin} g · óptimo ${o.prot} g</span></div>
+      <div class="pbar pmin" style="--min:${(o.protMin / o.prot) * 100}%"><i style="width:${pctP}%" class="prot"></i></div>
+      <p class="small">${protTxt(tot.pr, o)}</p>
       <p class="small">Modo sin calorías: enfócate en proteína, frutas y verduras, y agua. <button class="link small" data-act="ocultarkcal">Mostrar calorías</button></p>`
       : `<div class="kc"><b>${Math.round(tot.k).toLocaleString('es-CL')}</b><span>de ${o.kcal.toLocaleString('es-CL')} kcal</span></div>
       <div class="pbar"><i style="width:${pct}%" class="${tot.k > o.kcal && !premioHoy ? 'over' : pasadoBajo ? 'bajo' : ''}"></i></div>
@@ -1861,8 +1873,8 @@ function vComida() {
         : rest >= 0 ? `Te quedan <b>${rest.toLocaleString('es-CL')} kcal</b> para ${d === t ? 'hoy' : 'ese día'}`
         : premioHoy ? '🎉 Día de premio: disfrútalo sin culpa. Mañana sigues normal, sin compensar.'
         : `${d === t ? 'Hoy vas' : 'Ese día fuiste'} <b>${(-rest).toLocaleString('es-CL')} kcal</b> sobre tu referencia. Un día así no cambia tu semana: sigue normal en la próxima comida, sin compensar.`}</p>
-      <div class="macros macros3"><div><b>${Math.round(tot.pr)} / ${o.prot} g</b><span>Proteína</span></div><div><b>${Math.round(tot.c)} / ${o.carb} g</b><span>Carbohidratos</span></div><div><b>${Math.round(tot.g)} / ${o.grasa} g</b><span>Grasas</span></div></div>
-      <div class="pbar thin"><i style="width:${pctP}%" class="prot"></i></div><p class="small muted">Proteína: ${Math.round(pctP)}% de tu meta${o.real?.tdee && !o.real.fuera ? ' · ⚙️ meta calibrada con tus registros' : ''}</p>`}
+      <div class="macros macros3"><div><b>${Math.round(tot.pr)} / ${o.protMin} g</b><span>Proteína · óptimo ${o.prot}</span></div><div><b>${Math.round(tot.c)} / ${o.carb} g</b><span>Carbohidratos</span></div><div><b>${Math.round(tot.g)} / ${o.grasa} g</b><span>Grasas</span></div></div>
+      <div class="pbar thin pmin" style="--min:${(o.protMin / o.prot) * 100}%"><i style="width:${pctP}%" class="prot"></i></div><p class="small muted">${protTxt(tot.pr, o)}${o.real?.tdee && !o.real.fuera ? ' · ⚙️ meta calibrada con tus registros' : ''}</p>`}
     </div>
     ${alertasHTML(alNut)}
     ${deporteComidaHTML(d)}
@@ -2444,7 +2456,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.41 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.42 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
