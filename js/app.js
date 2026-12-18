@@ -854,6 +854,7 @@ function vSesion(date, sid) {
   const durEst = duracionEstimada(items0), durMax = S.perfil?.dur || 45;
   const autoDolor = items.some((x) => x.autoDolor);
   const bandera = banderaActiva();
+  for (const it of items) if (it.k === 'ex' && lg?.nSets?.[it.id]) { it.sets0 = it.sets; it.sets = lg.nSets[it.id]; }
   ctx.items = items;
   if (ctx.sesKey !== date + sid) { ctx.sesKey = date + sid; ctx.actual = null; ctx.visto = null; }
   setTimeout(() => centrarChip(false), 0);
@@ -929,6 +930,7 @@ function vSesion(date, sid) {
           <input type="number" inputmode="numeric" data-f="r" value="${s.r ?? ''}" placeholder="${hi || ''}" aria-label="${esTiempo(ex) ? 'segundos' : 'reps'} serie ${i + 1}"><span class="u">${esTiempo(ex) ? 's' : 'reps'}</span>
           ${esTiempo(ex) ? `<button class="crono" data-act="crono" data-meta="${hi || 0}" aria-label="Cronómetro serie ${i + 1}">⏱</button>` : ''}
           <button class="chk ${s.ok ? 'on' : ''}" data-act="setok" aria-label="Serie ${i + 1} lista">✓</button>
+          ${n > 1 && !lg?.done ? `<button class="setdel" data-act="setdel" data-id="${it.id}" data-i="${i}" aria-label="Eliminar serie ${i + 1}">✕</button>` : ''}
         </div>`;
       }
       html += `<div class="card blk ex ${allOk ? 'done' : ''} ${it.circ ? 'incirc' : ''}" data-exc="${it.id}" data-sets="${it.sets}" data-blk="${it.idx}">
@@ -2456,7 +2458,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.42 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.43 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -2772,6 +2774,21 @@ const actions = {
       const sig = estadoItems().find((x) => x.estado !== 'ok');
       setTimeout(() => toast(sig ? `✓ Listo · Siguiente: ${sig.nombre}` : '🎉 ¡Completaste todos los ejercicios!'), 900);
     }
+  },
+  setdel(btn) {
+    const id = btn.dataset.id, i = +btn.dataset.i;
+    const lg = getLog(ctx.date, ctx.sid, true);
+    const it = (ctx.items || []).find((x) => x.k === 'ex' && x.id === id);
+    if (!it) return;
+    const sets = (lg.ex[id] = lg.ex[id] || { sets: [] }).sets;
+    if (sets[i]?.ok && !confirm(`¿Eliminar la serie ${i + 1}? Ya estaba marcada como hecha.`)) return;
+    if (crono.row && crono.row.closest('[data-exc]')?.dataset.exc === id) cronoStop(false);
+    const n = Math.max(it.sets, sets.length);
+    if (n <= 1) { toast('Debe quedar al menos una serie'); return; }
+    if (i < sets.length) sets.splice(i, 1);
+    // si era una de las series del plan (no una agregada), esta sesión queda con una menos
+    if (n <= it.sets) (lg.nSets = lg.nSets || {})[id] = Math.max(1, it.sets - 1);
+    save(true); toast(`Serie ${i + 1} eliminada`); rerender();
   },
   addset(btn) {
     const id = btn.dataset.id;

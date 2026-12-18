@@ -321,3 +321,7 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 /* ---- v1.42: proteína con mínimo y óptimo (marca del mínimo en la barra) ---- */
 .pbar.pmin, .meta-bar.pmin { position: relative; overflow: visible; }
 .pbar.pmin::after, .meta-bar.pmin::after { content: ''; position: absolute; left: var(--min); top: -3px; bottom: -3px; width: 2px; background: var(--txt, #fff); opacity: .75; border-radius: 1px; }
+
+/* ---- v1.43: eliminar una serie ---- */
+.setdel { background: none; border: 0; color: var(--mut); font-size: .95rem; padding: 4px 2px 4px 6px; cursor: pointer; flex: none; opacity: .7; }
+.setdel:hover, .setdel:focus-visible { color: var(--bad, #ff6b6b); opacity: 1; }
