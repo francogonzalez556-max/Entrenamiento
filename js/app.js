@@ -840,6 +840,30 @@ function vHoy() {
 }
 
 /* ---- SESIÓN ---- */
+// series cambiadas a mano (agregadas o quitadas): aviso y vuelta al plan con un toque
+function seriesCambiadas(items, lg) {
+  return items.filter((it) => it.k === 'ex' && ((lg?.ex?.[it.id]?.sets || []).length > it.sets || it.sets0 != null));
+}
+function seriesCambiadasHTML(items, lg) {
+  if (!lg || lg.done) return '';
+  const c = seriesCambiadas(items, lg);
+  if (!c.length) return '';
+  return `<div class="hint warn">✏️ Cambiaste las series de ${c.length} ${c.length === 1 ? 'ejercicio' : 'ejercicios'} (${c.map((it) => esc(getEj(it.id).nombre)).join(', ')}). Las agregadas aparecen con <b>+</b>. <button class="link" data-act="sesreset">↺ Dejar la sesión como el plan</button></div>`;
+}
+// quita las series agregadas (y vuelve a poner las que quitaste). Las agregadas ya hechas se conservan si así lo eliges.
+function volverAlPlan(ids, preguntar = true) {
+  const lg = getLog(ctx.date, ctx.sid, true);
+  const its = (ctx.items || []).filter((x) => x.k === 'ex' && ids.includes(x.id));
+  const plan = (it) => it.sets0 ?? it.sets;
+  const hechas = its.reduce((a, it) => a + (lg.ex[it.id]?.sets || []).filter((s, i) => i >= plan(it) && s.ok).length, 0);
+  const borrarHechas = hechas && preguntar ? confirm(`Hay ${hechas} ${hechas === 1 ? 'serie agregada que ya marcaste' : 'series agregadas que ya marcaste'} como hecha${hechas === 1 ? '' : 's'}. ¿Borrarla${hechas === 1 ? '' : 's'} también? (Cancelar = conservarla${hechas === 1 ? '' : 's'})`) : false;
+  for (const it of its) {
+    const e = lg.ex[it.id];
+    if (e) e.sets = e.sets.filter((s, i) => i < plan(it) || (s.ok && !borrarHechas));
+    if (lg.nSets) delete lg.nSets[it.id];
+  }
+  save(true); rerender();
+}
 // qué cambió el enfoque en esta sesión (para que se note)
 function enfoqueSesionHTML(items) {
   const e = enfoqueActivo();
@@ -878,6 +902,7 @@ function vSesion(date, sid) {
     ${S.perfil?.precaucion ? '<div class="hint warn">🩺 Modo precaución (cuestionario de salud): los intervalos intensos se cambian por cardio suave y el circuito tiene pausas más largas. Consulta a tu médico.</div>' : ''}
     ${!getRutina(sid) && durEst > durMax + 10 && !lg?.expres && !lg?.done && !tandasActivas(lg) ? `<div class="hint warn">⏱ Esta sesión puede durar ~${durEst} min y tú tienes ${durMax}. <button class="link" data-act="expres">Modo exprés</button>: 1 serie menos por ejercicio y la mitad del cardio final (completa el resto con una caminata otro día).</div>` : ''}
     ${lg?.expres ? '<div class="hint">⏱ Modo exprés activo. <button class="link" data-act="expres">Volver a la sesión completa</button></div>' : ''}
+    ${seriesCambiadasHTML(items, lg)}
     ${enfoqueSesionHTML(items)}
     ${tandasCtrlHTML(lg, durEst)}
     <div class="hint">Toca <b>✓</b> al terminar cada serie: se guarda y parte el descanso. Si dejas el peso/reps vacíos se usan los sugeridos. En los ejercicios de tiempo usa <b>⏱</b> para cronometrar cuánto resistes. Meta de esfuerzo: termina cada serie con <b>${wi.phase === 1 ? '2-3' : '1-2'} repeticiones en reserva</b>. Ritmo: <b>${TEMPO[wi.phase]}</b>.</div>`;
@@ -935,9 +960,10 @@ function vSesion(date, sid) {
       const lastTxt = last ? `Última vez (${fmt(last.fecha)}): ${last.sets.map((s) => (num(s.w) ? `${s.w}kg×` : '') + (s.r || '?')).join(' · ')}` : '';
       let rows = '';
       for (let i = 0; i < n; i++) {
-        const s = sets[i] || {};
-        rows += `<div class="set ${s.ok ? 'ok' : ''}" data-ex="${it.id}" data-i="${i}" data-rest="${it.rest}">
-          <span class="sn">${i + 1}</span>
+        const s = sets[i] || {}, agr = i >= it.sets;
+        if (agr && i === it.sets) rows += `<p class="small agreg-h">➕ Agregadas por ti · no son parte del plan</p>`;
+        rows += `<div class="set ${s.ok ? 'ok' : ''} ${agr ? 'agregada' : ''}" data-ex="${it.id}" data-i="${i}" data-rest="${it.rest}">
+          <span class="sn">${agr ? '+' : i + 1}</span>
           ${usaPeso(ex) ? `<input type="text" inputmode="decimal" data-f="w" value="${s.w ?? ''}" placeholder="${sug.w ?? '–'}" aria-label="kg ${pesoTipo(ex) === 'mano' ? 'por mancuerna ' : ''}serie ${i + 1}"><span class="u">${PESO_TXT[pesoTipo(ex)]?.[0] || 'kg'}</span>` : ''}
           <input type="number" inputmode="numeric" data-f="r" value="${s.r ?? ''}" placeholder="${hi || ''}" aria-label="${esTiempo(ex) ? 'segundos' : 'reps'} serie ${i + 1}"><span class="u">${esTiempo(ex) ? 's' : 'reps'}</span>
           ${esTiempo(ex) ? `<button class="crono" data-act="crono" data-meta="${hi || 0}" aria-label="Cronómetro serie ${i + 1}">⏱</button>` : ''}
@@ -959,7 +985,7 @@ function vSesion(date, sid) {
         ${lastTxt ? `<p class="last">${esc(lastTxt)}</p>` : ''}
         <p class="sug ${sug.up ? 'up' : ''}">${sug.up ? '⬆️ ' : '💡 '}${sug.txt}</p>
         <div class="sets">${rows}</div>
-        <button class="link small" data-act="addset" data-id="${it.id}">+ agregar serie</button>
+        <button class="link small" data-act="addset" data-id="${it.id}">+ agregar serie</button>${!lg?.done && (n > it.sets || it.sets0 != null) ? ` <button class="link small" data-act="setreset" data-id="${it.id}">↺ Volver a ${it.sets0 ?? it.sets} ${(it.sets0 ?? it.sets) === 1 ? 'serie' : 'series'} del plan</button>` : ''}
         ${!esTiempo(ex) && !it.circ ? `<div class="rirrow"><span class="small muted">Repeticiones en reserva en la última serie:</span><div class="chips">${[[0, '0'], [1, '1'], [2, '2'], [3, '3+']].map(([v, l]) => `<button class="tab ${lg?.ex?.[it.id]?.rir === v ? 'on' : ''}" data-act="rir" data-id="${it.id}" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
       </div>`;
     }
@@ -2470,7 +2496,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.45 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.46 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -2787,6 +2813,8 @@ const actions = {
       setTimeout(() => toast(sig ? `✓ Listo · Siguiente: ${sig.nombre}` : '🎉 ¡Completaste todos los ejercicios!'), 900);
     }
   },
+  setreset(btn) { volverAlPlan([btn.dataset.id]); toast('Series como en el plan ✓'); },
+  sesreset() { volverAlPlan((ctx.items || []).filter((x) => x.k === 'ex').map((x) => x.id)); toast('Sesión como en el plan ✓'); },
   setdel(btn) {
     const id = btn.dataset.id, i = +btn.dataset.i;
     const lg = getLog(ctx.date, ctx.sid, true);
