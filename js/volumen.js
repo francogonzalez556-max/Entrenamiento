@@ -155,6 +155,26 @@ function ajustarVolumen(plan, p, enfAreas) {
   // las sesiones livianas se identifican antes de agregar nada (si no, dejan de "parecer" livianas y se llenan)
   const livianas = new Set(pl.orden.filter((sid) => esCardio(pl.ses[sid])).map((sid) => pl.ses[sid]));
   const esLiviana = (se) => livianas.has(se);
+  /* Tiempo: el enfoque no puede alargar mucho la sesión. Se estima la parte de ejercicios
+     (series + descansos, igual que la duración que ve el usuario) y se permite solo un margen
+     sobre la sesión original: 5 min (sesiones de 30), 8 (45) o 12 (60+). */
+  const segEj = (b) => { const r = b.rx[FASE]; if (!r) return 0; const [, hi] = rango(r[1]); const trab = /s\s*$/.test(String(r[1])) ? hi : Math.max(20, hi * 3.5); return r[0] * trab + Math.max(0, r[0] - 1) * (r[2] || 60) + 75; };
+  const segSes = (se) => ejsDe(se).reduce((a, b) => a + segEj(b), 0);
+  const margen = (p.dur <= 30 ? 5 : p.dur <= 45 ? 8 : 12) * 60;
+  const tope_s = new Map(pl.orden.map((sid) => [pl.ses[sid], segSes(pl.ses[sid]) + margen]));
+  const cabe = (se, extraSeg) => !enf.size || segSes(se) + extraSeg <= tope_s.get(se);
+  // con enfoque, lo NO enfocado pasa a mantenimiento (−1 serie, mín. 2): libera tiempo para lo enfocado.
+  // Mantener la fuerza requiere ~1/3 a 2/3 del volumen habitual. Nunca se tocan los ejercicios de cuidado.
+  if (enf.size && soloEnfoque) {
+    for (const sid of pl.orden) for (const b of ejsDe(pl.ses[sid])) {
+      const m = musculosDe(b.id);
+      if (PROTEGIDOS.includes(PATRON[b.id]) || EJERCICIOS[b.id]?.tipo === 'tiempo' || b.aj) continue;
+      if (!m.d.length || m.d.some((x) => enf.has(x))) continue;
+      if (b.rx.every((x) => !x || x[0] <= 2)) continue;
+      b.rx = b.rx.map((x) => (x ? [Math.max(2, x[0] - 1), x[1], x[2]] : x));
+      b.aj = 'mantenimiento';
+    }
+  }
   for (let vuelta = 0; vuelta < 2; vuelta++) {
     for (const [sg] of SUBGRUPOS) {
       if (soloEnfoque && !enf.has(sg)) continue;
@@ -171,6 +191,7 @@ function ajustarVolumen(plan, p, enfAreas) {
           if (!falta()) break;
           if (!musculosDe(b.id).d.includes(sg) || b.aj) continue;
           if (b.rx.every((x) => !x || x[0] >= 5)) continue;
+          const r1 = b.rx[FASE]; if (foco && r1 && !cabe(pl.ses[sid], segEj({ rx: [, [1, r1[1], r1[2]]] }) - 75 + (r1[2] || 60))) continue;
           b.rx = b.rx.map((x) => (x ? [Math.min(5, x[0] + 1), x[1], x[2]] : x));
           b.aj = '+1 serie';
           ef += 1; dir += 1;
@@ -192,6 +213,7 @@ function ajustarVolumen(plan, p, enfAreas) {
           if (!id) continue;
           const tiempo = EJERCICIOS[id].tipo === 'tiempo';
           const bloque = { tipo: 'ej', id, rx: tiempo ? RX.tiempo.map((x) => [...x]) : RX.acc.map((x) => [...x]), aj: 'nuevo' };
+          if (foco && !cabe(se, segEj(bloque))) continue;
           const iCardio = se.bloques.findIndex((b) => b.tipo === 'cardio' && b.kind === 'final');
           if (iCardio >= 0) se.bloques.splice(iCardio, 0, bloque); else se.bloques.push(bloque);
           ef += bloque.rx[FASE][0]; dir += bloque.rx[FASE][0];

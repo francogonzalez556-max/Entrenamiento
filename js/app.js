@@ -845,9 +845,11 @@ function enfoqueSesionHTML(items) {
   const e = enfoqueActivo();
   if (!e) return '';
   const mas = items.filter((x) => x.k === 'ex' && x.enf && x.enf !== 'nuevo' && x.enf.startsWith('+')).length;
+  const mant = items.filter((x) => x.k === 'ex' && x.enf === 'mantenimiento');
   const nuevos = items.filter((x) => x.k === 'ex' && x.enf === 'nuevo');
-  if (!mas && !nuevos.length) return `<div class="hint">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: esta sesión no cambia (ya tiene buen volumen para esas zonas o no hay espacio). El refuerzo está en tus otras sesiones de la semana.</div>`;
-  return `<div class="hint enf-ses">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: ${[mas ? `+1 serie en ${mas} ${mas === 1 ? 'ejercicio' : 'ejercicios'}` : '', nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'ejercicio nuevo' : 'ejercicios nuevos'} (${nuevos.map((x) => esc(getEj(x.id).nombre)).join(', ')})` : ''].filter(Boolean).join(' y ')}. Los verás marcados con 🎯.</div>`;
+  const txtMant = mant.length ? ` Para que no se alargue, ${mant.map((x) => esc(getEj(x.id).nombre)).join(', ')} ${mant.length === 1 ? 'queda' : 'quedan'} en mantenimiento (1 serie menos).` : '';
+  if (!mas && !nuevos.length) return mant.length ? `<div class="hint enf-ses">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>:${txtMant}</div>` : `<div class="hint">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: esta sesión no cambia (ya tiene buen volumen para esas zonas o no hay espacio). El refuerzo está en tus otras sesiones de la semana.</div>`;
+  return `<div class="hint enf-ses">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: ${[mas ? `+1 serie en ${mas} ${mas === 1 ? 'ejercicio' : 'ejercicios'}` : '', nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'ejercicio nuevo' : 'ejercicios nuevos'} (${nuevos.map((x) => esc(getEj(x.id).nombre)).join(', ')})` : ''].filter(Boolean).join(' y ')}. Los verás marcados con 🎯.${txtMant}</div>`;
 }
 function vSesion(date, sid) {
   const ses = getSes(sid);
@@ -995,7 +997,7 @@ function vPlan() {
     const ses = PLAN().ses[sid], ok = doneEnSemana(week, sid);
     const its = itemsDe(sid, wi, d);
     const cardio = its.filter((x) => x.k === 'cardio').map((x) => x.rx.titulo).join(' + ');
-    const nEj = its.filter((x) => x.k === 'ex').length, nEnf = its.filter((x) => x.k === 'ex' && x.enf).length;
+    const nEj = its.filter((x) => x.k === 'ex').length, nEnf = its.filter((x) => x.k === 'ex' && x.enf && x.enf !== 'mantenimiento').length;
     return `<div class="pday ${ok ? 'ok' : ''} ${d === t ? 'now' : ''}"><a class="pday-l" href="#/sesion/${d}/${sid}"><div class="pd"><b>${DIAS[dow].slice(0, 3)}</b><span>${fmt(d)}</span></div>
       <div class="grow"><b>${ses.nombre}${movida ? ' <span class="movida">↪ movida</span>' : ''}</b><span class="small muted">${nEj} ejercicios${nEnf ? ` · 🎯 ${nEnf} con enfoque` : ''} · ${cardio}${depDiaTxt(d) ? ` · ${depDiaTxt(d)}` : ''}</span></div><span class="st">${ok ? '✓' : '›'}</span></a>
       ${ok ? '' : `<button class="mover" data-act="moveropen" data-sid="${sid}" data-w="${week}" aria-label="Mover ${esc(ses.nombre)}">⇄</button>`}</div>`;
@@ -2468,7 +2470,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.44 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.45 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
