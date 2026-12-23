@@ -2496,7 +2496,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.46 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.47 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -3251,8 +3251,13 @@ const actions = {
   subopen(btn) {
     const orig = btn.dataset.orig, actual = btn.dataset.id;
     const alts = alternativas(orig, S.perfil);
-    const lista = [...(actual !== orig ? [{ id: orig, dif: 0, original: true }] : []), ...alts.filter((x) => x.id !== actual)];
-    const body = lista.length ? `<div class="fres">${lista.map((x) => `<button class="fres-i" data-act="subpick" data-de="${orig}" data-a="${x.id}"><b>${esc(EJERCICIOS[x.id]?.nombre || getEj(x.id).nombre)}${x.original ? ' (original)' : ''}</b><span>${x.dif < 0 ? '⬇ Más fácil' : x.dif > 0 ? '⬆ Más difícil' : '↔ Similar'} · ${esc(EJERCICIOS[x.id]?.equipo || '')}</span></button>`).join('')}</div>
+    // un ejercicio que ya está en la sesión no se puede elegir (compartiría las mismas series)
+    const enSes = new Set((ctx.items || []).filter((x) => x.k === 'ex' && x.id !== actual).map((x) => x.id));
+    const lista0 = [...(actual !== orig ? [{ id: orig, dif: 0, original: true }] : []), ...alts.filter((x) => x.id !== actual)];
+    const lista = [...lista0.filter((x) => !enSes.has(x.id)), ...lista0.filter((x) => enSes.has(x.id))];
+    const body = lista.length ? `<div class="fres">${lista.map((x) => enSes.has(x.id)
+      ? `<div class="fres-i fres-off"><b>${esc(EJERCICIOS[x.id]?.nombre || getEj(x.id).nombre)}</b><span>Ya está en tu sesión de hoy: si quieres más de ese, súmale una serie con "+ agregar serie"</span></div>`
+      : `<button class="fres-i" data-act="subpick" data-de="${orig}" data-a="${x.id}"><b>${esc(EJERCICIOS[x.id]?.nombre || getEj(x.id).nombre)}${x.original ? ' (original)' : ''}</b><span>${x.dif < 0 ? '⬇ Más fácil' : x.dif > 0 ? '⬆ Más difícil' : '↔ Similar'} · ${esc(EJERCICIOS[x.id]?.equipo || '')}</span></button>`).join('')}</div>
       <label class="chkl"><input type="checkbox" id="subsiempre"> Usar este cambio también en las próximas sesiones</label>`
       : '<p class="small muted">No hay alternativas para este movimiento con tu equipo. Puedes agregar equipo en Más → Mi equipamiento.</p>';
     openModal(`↔ Cambiar ${esc(getEj(actual).nombre)}`, body);

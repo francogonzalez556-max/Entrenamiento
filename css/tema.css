@@ -330,3 +330,6 @@ body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 .set.agregada { border: 1px dashed var(--acc, #d4ff3a); background: color-mix(in srgb, var(--acc, #d4ff3a) 7%, var(--input)); }
 .set.agregada .sn { color: var(--acc, #d4ff3a); }
 .agreg-h { margin: 6px 2px 2px; color: var(--acc, #d4ff3a); }
+
+/* ---- v1.47: alternativas que ya están en la sesión ---- */
+.fres-i.fres-off { opacity: .55; cursor: default; }
