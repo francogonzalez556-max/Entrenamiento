@@ -152,6 +152,9 @@ function ajustarVolumen(plan, p, enfAreas) {
   const FASE = 1; // semana tipo de la fase 2 para decidir
   const ejsDe = (ses) => ses.bloques.filter((b) => b.tipo === 'ej');
   const esCardio = (ses) => ses.bloques.some((b) => b.tipo === 'cardio' && b.kind === 'z2') && ejsDe(ses).length <= 4;
+  // las sesiones livianas se identifican antes de agregar nada (si no, dejan de "parecer" livianas y se llenan)
+  const livianas = new Set(pl.orden.filter((sid) => esCardio(pl.ses[sid])).map((sid) => pl.ses[sid]));
+  const esLiviana = (se) => livianas.has(se);
   for (let vuelta = 0; vuelta < 2; vuelta++) {
     for (const [sg] of SUBGRUPOS) {
       if (soloEnfoque && !enf.has(sg)) continue;
@@ -176,8 +179,11 @@ function ajustarVolumen(plan, p, enfAreas) {
       // 2) aún falta: agrega un accesorio en la sesión con espacio
       if (ef < r.min - 1 || dir < minDir) {
         const cand = (ACC_SG[sg] || []).filter((id) => META[id] && disponible(id, p, eq));
+        // con enfoque: cada sesión admite 1 ejercicio más para las zonas enfocadas, y la sesión
+        // liviana (core/cardio) también recibe accesorios de esas zonas (son de baja fatiga)
+        const tope = (se) => (esLiviana(se) ? (foco ? 6 : maxEj) : foco ? maxEj + 1 : maxEj);
         const sesiones = pl.orden.map((sid) => pl.ses[sid])
-          .filter((se) => ejsDe(se).length < maxEj && (!esCardio(se) || SG_EN_SESION_CARDIO.includes(sg)) && !se.bloques.some((b) => b.tipo === 'circuito'))
+          .filter((se) => ejsDe(se).length < tope(se) && (!esLiviana(se) || foco || SG_EN_SESION_CARDIO.includes(sg)) && !se.bloques.some((b) => b.tipo === 'circuito'))
           .sort((a, b) => ejsDe(a).length - ejsDe(b).length);
         for (const se of sesiones) {
           if (ef >= r.min - 1 && dir >= minDir) break;

@@ -840,6 +840,15 @@ function vHoy() {
 }
 
 /* ---- SESIÓN ---- */
+// qué cambió el enfoque en esta sesión (para que se note)
+function enfoqueSesionHTML(items) {
+  const e = enfoqueActivo();
+  if (!e) return '';
+  const mas = items.filter((x) => x.k === 'ex' && x.enf && x.enf !== 'nuevo' && x.enf.startsWith('+')).length;
+  const nuevos = items.filter((x) => x.k === 'ex' && x.enf === 'nuevo');
+  if (!mas && !nuevos.length) return `<div class="hint">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: esta sesión no cambia (ya tiene buen volumen para esas zonas o no hay espacio). El refuerzo está en tus otras sesiones de la semana.</div>`;
+  return `<div class="hint enf-ses">🎯 Enfoque <b>${nombresEnf(e.areas)}</b>: ${[mas ? `+1 serie en ${mas} ${mas === 1 ? 'ejercicio' : 'ejercicios'}` : '', nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'ejercicio nuevo' : 'ejercicios nuevos'} (${nuevos.map((x) => esc(getEj(x.id).nombre)).join(', ')})` : ''].filter(Boolean).join(' y ')}. Los verás marcados con 🎯.</div>`;
+}
 function vSesion(date, sid) {
   const ses = getSes(sid);
   if (!ses) return vHoy();
@@ -867,6 +876,7 @@ function vSesion(date, sid) {
     ${S.perfil?.precaucion ? '<div class="hint warn">🩺 Modo precaución (cuestionario de salud): los intervalos intensos se cambian por cardio suave y el circuito tiene pausas más largas. Consulta a tu médico.</div>' : ''}
     ${!getRutina(sid) && durEst > durMax + 10 && !lg?.expres && !lg?.done && !tandasActivas(lg) ? `<div class="hint warn">⏱ Esta sesión puede durar ~${durEst} min y tú tienes ${durMax}. <button class="link" data-act="expres">Modo exprés</button>: 1 serie menos por ejercicio y la mitad del cardio final (completa el resto con una caminata otro día).</div>` : ''}
     ${lg?.expres ? '<div class="hint">⏱ Modo exprés activo. <button class="link" data-act="expres">Volver a la sesión completa</button></div>' : ''}
+    ${enfoqueSesionHTML(items)}
     ${tandasCtrlHTML(lg, durEst)}
     <div class="hint">Toca <b>✓</b> al terminar cada serie: se guarda y parte el descanso. Si dejas el peso/reps vacíos se usan los sugeridos. En los ejercicios de tiempo usa <b>⏱</b> para cronometrar cuánto resistes. Meta de esfuerzo: termina cada serie con <b>${wi.phase === 1 ? '2-3' : '1-2'} repeticiones en reserva</b>. Ritmo: <b>${TEMPO[wi.phase]}</b>.</div>`;
 
@@ -985,9 +995,9 @@ function vPlan() {
     const ses = PLAN().ses[sid], ok = doneEnSemana(week, sid);
     const its = itemsDe(sid, wi, d);
     const cardio = its.filter((x) => x.k === 'cardio').map((x) => x.rx.titulo).join(' + ');
-    const nEj = its.filter((x) => x.k === 'ex').length;
+    const nEj = its.filter((x) => x.k === 'ex').length, nEnf = its.filter((x) => x.k === 'ex' && x.enf).length;
     return `<div class="pday ${ok ? 'ok' : ''} ${d === t ? 'now' : ''}"><a class="pday-l" href="#/sesion/${d}/${sid}"><div class="pd"><b>${DIAS[dow].slice(0, 3)}</b><span>${fmt(d)}</span></div>
-      <div class="grow"><b>${ses.nombre}${movida ? ' <span class="movida">↪ movida</span>' : ''}</b><span class="small muted">${nEj} ejercicios · ${cardio}${depDiaTxt(d) ? ` · ${depDiaTxt(d)}` : ''}</span></div><span class="st">${ok ? '✓' : '›'}</span></a>
+      <div class="grow"><b>${ses.nombre}${movida ? ' <span class="movida">↪ movida</span>' : ''}</b><span class="small muted">${nEj} ejercicios${nEnf ? ` · 🎯 ${nEnf} con enfoque` : ''} · ${cardio}${depDiaTxt(d) ? ` · ${depDiaTxt(d)}` : ''}</span></div><span class="st">${ok ? '✓' : '›'}</span></a>
       ${ok ? '' : `<button class="mover" data-act="moveropen" data-sid="${sid}" data-w="${week}" aria-label="Mover ${esc(ses.nombre)}">⇄</button>`}</div>`;
   }).join('');
   return `${header('Plan')}<section class="wrap">
@@ -2458,7 +2468,7 @@ function vMas() {
     ${ayudaHTML('')}
     <div class="card small-card"><h3>ℹ️ Importante</h3><p class="small">Esta app orienta y educa con criterios de entrenamiento, nutrición y kinesiología basados en evidencia, pero <b>no reemplaza la evaluación de un médico, nutricionista, kinesiólogo o psicólogo</b>. Ante dudas sobre tu salud, consulta a un profesional.</p></div>
     <button class="btn danger ghost" data-act="reset">Borrar todos los datos</button>
-    <p class="small muted center">Athlos v1.43 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
+    <p class="small muted center">Athlos v1.44 · Plan de 12 semanas${S.ultimoRespaldo ? ` · último respaldo: ${fmt(S.ultimoRespaldo)}` : ''}</p>
   </section>`;
 }
 
@@ -3186,7 +3196,7 @@ const actions = {
     S.perfil.enfoques = { areas: d.areas, semanas: d.semanas, desde, hasta: iso(addDays(parse(desde), d.semanas * 7 - 1)) };
     enfDraft = null;
     save(true);
-    toast(`🎯 Enfoque activado por ${d.semanas} semanas`);
+    toast(`🎯 Enfoque activado por ${d.semanas} semanas: ya se aplica en las sesiones que te quedan esta semana (las terminadas no cambian)`);
     location.hash = '#/plan';
   },
   enfquitar() {
