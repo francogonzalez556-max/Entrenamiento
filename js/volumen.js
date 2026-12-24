@@ -44,6 +44,10 @@ const MUSC_EJ = {
   elevacion_rodillas_colgado: { d: ['abdomen'], i: ['antebrazo'] }, rueda_abdominal: { d: ['abdomen'], i: ['dorsal'] },
   remo_trx: { d: ['media', 'dorsal'], i: ['biceps', 'abdomen'] }, remo_invertido: { d: ['media', 'dorsal'], i: ['biceps', 'abdomen'] },
   flexion_pica: { d: ['h_ant'], i: ['triceps'] },
+  curl_femoral_deslizante: { d: ['isquios'], i: ['gluteos'] }, curl_femoral_trx: { d: ['isquios'], i: ['gluteos'] },
+  curl_femoral_banda: { d: ['isquios'], i: [] }, curl_femoral_sentado: { d: ['isquios'], i: [] },
+  press_cerrado: { d: ['triceps'], i: ['pecho', 'h_ant'] }, jalon_brazos_rectos: { d: ['dorsal'], i: [] },
+  pajaros_maquina: { d: ['h_post'], i: ['media'] }, aperturas_inclinadas: { d: ['pecho'], i: ['h_ant'] },
 };
 function musculosDe(id) {
   return MUSC_EJ[id] || MUSC_PATRON[PATRON[id]] || { d: [], i: [] };
@@ -123,17 +127,17 @@ function volumenHecho(logs, week) {
 /* ---------- Ajuste automático del plan a los rangos ---------- */
 // Ejercicios accesorios para sumar volumen a un subgrupo (en orden de preferencia)
 const ACC_SG = {
-  pecho: ['press_banca_mancuernas', 'press_suelo', 'flexiones', 'flexiones_inclinadas', 'press_pecho_maquina', 'press_pecho_banda', 'aperturas_mancuernas'],
-  dorsal: ['jalon', 'dominadas', 'jalon_banda', 'remo_polea', 'remo_mancuerna', 'pullover', 'remo_invertido', 'remo_trx'],
+  pecho: ['press_banca_mancuernas', 'press_suelo', 'flexiones', 'flexiones_inclinadas', 'press_pecho_maquina', 'press_pecho_banda', 'aperturas_mancuernas', 'aperturas_inclinadas'],
+  dorsal: ['jalon', 'dominadas', 'jalon_banda', 'remo_polea', 'remo_mancuerna', 'pullover', 'remo_invertido', 'remo_trx', 'jalon_brazos_rectos'],
   media: ['remo_pecho_apoyado', 'remo_mancuerna', 'remo_polea', 'remo_banda_pie', 'remo_invertido', 'face_pull', 'encogimientos'],
   h_ant: ['press_militar', 'press_hombro_banda', 'elevaciones_frontales'],
-  h_lat: ['elevaciones_laterales', 'elevacion_lateral_polea'],
-  h_post: ['face_pull', 'pajaros', 'ytw', 'rotacion_externa_banda'],
-  biceps: ['curl_biceps', 'curl_martillo', 'curl_banda', 'curl_polea', 'curl_barra'],
-  triceps: ['extension_triceps_polea', 'extension_triceps', 'extension_triceps_banda', 'patada_triceps', 'fondos_banco', 'press_frances'],
+  h_lat: ['elevaciones_laterales', 'elevacion_lateral_polea', 'elevacion_lateral_inclinada'],
+  h_post: ['face_pull', 'pajaros', 'ytw', 'rotacion_externa_banda', 'pajaros_maquina'],
+  biceps: ['curl_biceps', 'curl_martillo', 'curl_banda', 'curl_polea', 'curl_barra', 'curl_predicador', 'curl_bayesiano'],
+  triceps: ['extension_triceps_polea', 'extension_triceps', 'extension_triceps_banda', 'patada_triceps', 'fondos_banco', 'press_frances', 'press_cerrado'],
   antebrazo: ['paseo_granjero', 'paseo_maleta', 'curl_martillo', 'colgarse_barra'],
   cuad: ['sentadilla_pared', 'sentadilla_goblet', 'sentadilla_cajon', 'extension_terminal_rodilla', 'sentadilla_espanola', 'prensa'],
-  isquios: ['puente_isquios', 'curl_femoral_maquina', 'peso_muerto_una_pierna', 'peso_muerto_mancuernas'],
+  isquios: ['puente_isquios', 'curl_femoral_maquina', 'curl_femoral_sentado', 'curl_femoral_deslizante', 'curl_femoral_trx', 'curl_femoral_banda', 'peso_muerto_una_pierna', 'peso_muerto_mancuernas'],
   gluteos: ['puente', 'hip_thrust_banco', 'puente_una_pierna', 'patada_gluteo', 'abduccion_cadera', 'almeja'],
   aductores: ['aduccion_maquina', 'sentadilla_sumo', 'zancada_lateral'],
   pantorrillas: ['elevacion_talones', 'talones_una_pierna', 'talones_sentado'],

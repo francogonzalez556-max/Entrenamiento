@@ -699,3 +699,9 @@
   // gato-vaca: la cadera no baja más allá de las rodillas
   if (F('gato_vaca')) F('gato_vaca')[1].hip = [88, 126];
 })();
+
+/* v1.48: ejercicios nuevos de hipertrofia → animación (ya personalizada) de su ejercicio base */
+for (const id of ['curl_femoral_deslizante', 'curl_femoral_trx', 'curl_femoral_banda', 'curl_femoral_sentado', 'curl_predicador', 'curl_bayesiano', 'press_cerrado', 'jalon_brazos_rectos', 'elevacion_lateral_inclinada', 'pajaros_maquina', 'aperturas_inclinadas']) {
+  const b = EJERCICIOS[id]?.anim;
+  if (b && ANIMS[b]) ANIMS[id] = ANIMS[b];
+}
